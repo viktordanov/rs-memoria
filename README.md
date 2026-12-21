@@ -558,7 +558,9 @@ The [command reference](docs/cli.md) covers every argument, state change, diagno
 
 ## Self-hosting and development
 
-Memoria is its own first real project. This repository has eleven READMEs and one opted-in guide, [the review workflow](docs/workflow.md). The root README imports short summaries from five other READMEs and imports the review cycle from the guide. Because the root links and imports the guide, it hands `docs/` to the guide, which covers the other pages there. The guide hands `docs/cookbooks/` to the [cookbook index](docs/cookbooks/README.md), which hands each cookbook folder to its own README. `memoria.lock` records the evidence each explanation was checked against.
+Memoria reviews its own documentation. The root README imports summaries from five other READMEs and the review cycle from the [workflow guide](docs/workflow.md). Follow those imports to find the original text.
+
+The workflow guide covers `docs/` and hands off the cookbooks and the [maintainer guide](docs/ledger/README.md). The [architecture index](docs/architecture/README.md) imports its opening from the [project model](docs/design/model.md). If that opening changes, review the model first. `memoria status --summary` shows the current counts.
 
 Every review names the guidance in `memoria.toml`, and `memoria guidance` prints it. It points documentation writers to [the writing guide](docs/development/writing-guide.md), which shapes each page around its reader, asks agents to load the `simple-english` and `i-have-adhd` skills, gives guides such as this page a concept-led voice, and keeps Mermaid as the diagram format everywhere except the cookbooks, which try out SVG diagrams. Those are this project's choices, not defaults Memoria imposes: `memoria init --apply` writes an empty guidance list.
 
@@ -573,6 +575,9 @@ memoria review
 The plan schedules the six providers before this root consumer. Run `memoria graph` to see the same scopes, handoffs, and import relationships as data, or `memoria state inspect` to read what has already been recorded.
 
 ### Repository map
+
+For work on Memoria itself, start with the [contributor instructions](AGENTS.md)
+and the [architecture index](docs/architecture/README.md).
 
 The workspace follows domain-driven and clean-architecture dependency boundaries:
 
@@ -630,7 +635,7 @@ They compare output, exit statuses, and stored files.
 The sample repositories stay outside this project documentation scope.
 <!-- /memoria:import -->
 
-The root README covers the root build files, the license, the source skill and its reference files, the build and acceptance scripts, the setup Action and its fixtures, the CI workflows, and `.gitattributes` — where the `/memoria.lock binary` rule keeps Git from merging or converting the state file. The configuration excludes `tests/fixtures/**` because those files represent other repositories.
+The root README covers the contributor instructions, the root build files, the license, the source skill and its reference files, the build and acceptance scripts, the setup Action and its fixtures, the CI workflows, and `.gitattributes` — where the `/memoria.lock binary` rule keeps Git from merging or converting the state file. The configuration excludes `tests/fixtures/**` because those files represent other repositories.
 
 <details>
 <summary>Development checks</summary>

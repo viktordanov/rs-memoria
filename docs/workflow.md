@@ -264,6 +264,9 @@ Two documents share a folder in two cases, and only one of them is a choice:
 
 Adding or removing a handoff link changes the parent's scope, so the parent becomes pending and its next review is a full baseline with the reason `handoff_changed`. Before you add or remove such a link, run `memoria status --explain` for a file in that subfolder to see which documents cover it now. The [concept guide](concepts.md#handoff) explains handoffs with examples, and the [specification](specification.md#25-scope-and-handoffs) gives the exact rules.
 
+For example, the [maintainer guide](ledger/README.md) takes responsibility for this repository's project rules.
+Updating those rules requires a review of that guide. Recording progress in the ledger does not.
+
 ## Why an old artifact cannot approve new inputs
 
 An acknowledgement rebuilds everything that the saved artifact bound, and compares it before it saves anything.

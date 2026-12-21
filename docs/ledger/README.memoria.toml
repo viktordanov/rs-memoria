@@ -1,0 +1,2 @@
+# Project progress changes independently of product documentation.
+ignore = ["LEDGER.md", "*-VIEW.md", "[0-9]*/**"]
