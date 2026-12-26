@@ -218,14 +218,17 @@ fn unusual_paths_and_symlinks() {
     let (code, _) = project.json(&["lint"]);
     assert_eq!(code, 0);
 
-    // Non-UTF-8 names are rejected explicitly.
-    use std::os::unix::ffi::OsStrExt;
-    let bad_name = std::ffi::OsStr::from_bytes(b"src/corpus/bad\xff.rs");
-    fs::write(project.root.join(bad_name), "x").unwrap();
-    let (code, lint) = project.json(&["lint"]);
-    assert_eq!(code, 1);
-    assert!(diagnostic_codes(&lint).contains(&"path_invalid".to_string()));
-    fs::remove_file(project.root.join(bad_name)).unwrap();
+    // Non-UTF-8 names are rejected explicitly. The file system of macOS
+    // refuses them itself, so a project there cannot hold one.
+    if cfg!(target_os = "linux") {
+        use std::os::unix::ffi::OsStrExt;
+        let bad_name = std::ffi::OsStr::from_bytes(b"src/corpus/bad\xff.rs");
+        fs::write(project.root.join(bad_name), "x").unwrap();
+        let (code, lint) = project.json(&["lint"]);
+        assert_eq!(code, 1);
+        assert!(diagnostic_codes(&lint).contains(&"path_invalid".to_string()));
+        fs::remove_file(project.root.join(bad_name)).unwrap();
+    }
 
     // Absolute and escaping import paths are rejected.
     project.append(

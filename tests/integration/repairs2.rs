@@ -132,13 +132,9 @@ fn help_and_version_delivery_failures_exit_four() {
         let ok = project.run(&args);
         assert_eq!(ok.status.code(), Some(0), "{args:?}");
         assert!(!stdout(&ok).is_empty());
-        let full = fs::OpenOptions::new()
-            .write(true)
-            .open("/dev/full")
-            .unwrap();
         let output = project
             .command(&project.root, &args)
-            .stdout(Stdio::from(full))
+            .stdout(refusing_stdout())
             .stderr(Stdio::piped())
             .output()
             .unwrap();

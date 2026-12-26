@@ -26,11 +26,21 @@ fn export_changes_during_final_validation_report_exact_differences() {
         String::from_utf8(Command::new("which").arg("git").output().unwrap().stdout).unwrap();
     let provider = project.root.join("src/execution/README.md");
     let sentinel = shim_dir.path().join("triggered");
+    // The shim copies a prepared file: `sed -i` differs between systems.
+    let text = project.read_string("src/execution/README.md");
+    let edited = text.replace(
+        "one at a time.",
+        "one at a time, changed during acknowledgement.",
+    );
+    assert_ne!(text, edited);
+    let prepared = shim_dir.path().join("edited.md");
+    fs::write(&prepared, edited).unwrap();
     fs::write(
         shim_dir.path().join("git"),
         format!(
-            "#!/bin/sh\ncase \" $* \" in *\" status \"*) if [ ! -e \"{s}\" ]; then touch \"{s}\"; sed -i 's/one at a time\\./one at a time, changed during acknowledgement./' \"{p}\"; fi ;; esac\nexec {git} \"$@\"\n",
+            "#!/bin/sh\ncase \" $* \" in *\" status \"*) if [ ! -e \"{s}\" ]; then touch \"{s}\"; cp \"{e}\" \"{p}\"; fi ;; esac\nexec {git} \"$@\"\n",
             s = sentinel.display(),
+            e = prepared.display(),
             p = provider.display(),
             git = real.trim()
         ),

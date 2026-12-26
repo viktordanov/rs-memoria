@@ -802,13 +802,9 @@ fn stdout_failures_are_io_errors() {
         vec!["review", "src/execution/README.md", "--format", "json"],
         vec!["status"],
     ] {
-        let full = fs::OpenOptions::new()
-            .write(true)
-            .open("/dev/full")
-            .unwrap();
         let output = project
             .command(&project.root, &args)
-            .stdout(Stdio::from(full))
+            .stdout(refusing_stdout())
             .stderr(Stdio::piped())
             .output()
             .unwrap();
@@ -833,13 +829,9 @@ fn stdout_failures_are_io_errors() {
     let output = child.wait_with_output().unwrap();
     assert_eq!(output.status.code(), Some(4));
     // A usage error with an unwritable stdout is also an I/O failure.
-    let full = fs::OpenOptions::new()
-        .write(true)
-        .open("/dev/full")
-        .unwrap();
     let output = project
         .command(&project.root, &["ack", "README.md", "--format", "json"])
-        .stdout(Stdio::from(full))
+        .stdout(refusing_stdout())
         .stderr(Stdio::piped())
         .output()
         .unwrap();

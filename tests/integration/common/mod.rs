@@ -794,6 +794,18 @@ pub fn stdout(output: &Output) -> String {
     String::from_utf8_lossy(&output.stdout).into_owned()
 }
 
+/// A standard output that fails every write: a full device on Linux, and a
+/// pipe that nobody reads on a system without one.
+pub fn refusing_stdout() -> Stdio {
+    if cfg!(target_os = "linux") {
+        let full = fs::OpenOptions::new().write(true).open("/dev/full");
+        return Stdio::from(full.unwrap());
+    }
+    let (reader, writer) = std::io::pipe().unwrap();
+    drop(reader);
+    Stdio::from(writer)
+}
+
 pub fn stderr(output: &Output) -> String {
     String::from_utf8_lossy(&output.stderr).into_owned()
 }
