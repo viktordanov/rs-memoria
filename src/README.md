@@ -80,7 +80,7 @@ Completions, saved export views, and explicit state comparisons dispatch before 
 The CLI resolves the optional reviewer environment default only for acknowledgement.
 `ack --cover` dispatches to the coverage completion instead, so it takes no artifact, reviewer, result, or note. Without `--cover`, the parser requires `--note` and either `--token` or `--packet`.
 An explicit reviewer label takes precedence, and success output confirms that label.
-The write lock comes from the Git port, at the worktree-private path, so the committed state file is never the process lock.
+The write lock is on the project root directory, and on a worktree-private file whose path comes from the Git port. The committed state file is therefore never the process lock.
 Only the write commands (`ack`, `invalidate`, `render`, and `init`) read `MEMORIA_LOCK_WAIT_MS`, the time that the lock adapter waits for another writer.
 A malformed value is a usage error for those commands and never breaks a read-only command or the hook runner.
 The application function returns structured data and diagnostics.

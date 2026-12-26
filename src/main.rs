@@ -276,9 +276,10 @@ fn run(cli: &Cli) -> Result<CommandOutput, AppError> {
     let invocation = std::env::current_dir().unwrap_or_else(|_| root.clone());
     let inspector = LockStateInspector::new(Some(root.clone()), invocation);
     let clock = SystemClock;
-    // The committed state never acts as the process lock: the write lock
-    // lives on a worktree-private path under Git metadata. The metadata
-    // directory is also the containment boundary for that path.
+    // The committed state never acts as the process lock. The coordinator
+    // locks the project root directory, then a worktree-private file under
+    // Git metadata. The metadata directory is also the containment boundary
+    // for that file.
     let git_dir = PathBuf::from(
         memoria_application::ports::GitRepository::git_dir(&git)
             .map_err(|e| AppError::io("git_unavailable", e.to_string()))?,

@@ -72,8 +72,8 @@ The [CLI grammar](../src/presentation/cli.rs#L13) defines the command arguments.
 
 Commit `memoria.toml` and `memoria.lock` together.
 Memoria owns the bytes of `memoria.lock`; do not edit it.
-The write lock is not in the worktree.
-It uses the path that `git rev-parse --git-path memoria/write.lock` returns, so linked worktrees receive separate locks.
+`memoria.lock` is not the write lock.
+The [write lock](state.md#8-durability-and-locks) adds no file to the worktree, and linked worktrees receive separate locks.
 
 Each document covers the selected sources in its own folder and below.
 A nested document alone removes nothing.
@@ -1542,7 +1542,7 @@ Help and version requests still produce plain text.
 If response delivery fails, the process exits 4 with `io_error` on stderr.
 A completed mutation remains in place after an output error.
 
-Source evidence: [output delivery](../src/main.rs#L312) and [diagnostic types](../crates/memoria-application/src/error.rs#L107).
+Source evidence: [output delivery](../src/main.rs#L313) and [diagnostic types](../crates/memoria-application/src/error.rs#L107).
 
 ## Exit statuses
 
@@ -1557,6 +1557,7 @@ Source evidence: [output delivery](../src/main.rs#L312) and [diagnostic types](.
 #### The write lock and `state_busy`
 
 `ack`, `invalidate`, `render`, and `init --apply` take one write lock for each worktree.
+They need no write access to `.git`, so they also work in a sandbox that protects it.
 If another of these commands holds it, the command waits up to 10 seconds, then reports `state_busy` with exit 3.
 The request stays valid: run the same command again, with the same artifact.
 `MEMORIA_LOCK_WAIT_MS` sets the wait in whole milliseconds, from `0` to `600000`.

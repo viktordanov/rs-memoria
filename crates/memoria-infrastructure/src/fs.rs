@@ -338,17 +338,25 @@ impl AtomicWriter for AtomicFileWriter<'_> {
     }
 }
 
-/// Exclusive advisory lock on a worktree-private path.
+/// Exclusive advisory locks that serialize the writers of one worktree.
 ///
-/// The committed `memoria.lock` never acts as the process lock. The write
-/// lock lives under Git metadata, at the path
-/// `git rev-parse --git-path memoria/write.lock` resolves, so linked
-/// worktrees receive separate locks and read-only commands create nothing
-/// inside the worktree.
+/// The first lock is on the project root directory itself. It needs no write
+/// access and creates no file, so a writer whose sandbox protects `.git` can
+/// still take its turn. Linked worktrees have different roots, so each one
+/// has its own lock.
+///
+/// The second lock is the file that earlier versions use, under Git metadata
+/// at the path `git rev-parse --git-path memoria/write.lock` resolves. It
+/// makes this version and an earlier one take turns. It is skipped when the
+/// directory lock is held and Git metadata is not writable. Where the
+/// filesystem cannot lock a directory, the file is required, so a writer
+/// never runs without a lock. The committed `memoria.lock` never acts as the
+/// process lock.
 ///
 /// Each attempt is nonblocking. A busy lock is retried until the wait budget
 /// ends, so reviewers who acknowledge at the same moment take turns instead
-/// of failing. The budget is zero unless the caller sets one.
+/// of failing. Both locks share one budget, which is zero unless the caller
+/// sets one.
 pub struct LockFileCoordinator {
     root: PathBuf,
     lock_path: PathBuf,
@@ -405,6 +413,62 @@ pub struct FileGuard {
 }
 
 impl WriteGuard for FileGuard {}
+
+/// Both locks of one writer; at least one of them is held.
+///
+/// Fields drop in order. The directory lock goes last, so the next writer,
+/// which takes it first, finds the file free as well.
+struct WorktreeGuard {
+    _private: Option<FileGuard>,
+    _directory: Option<FileGuard>,
+}
+
+impl WriteGuard for WorktreeGuard {}
+
+/// Why one attempt on a lock file did not lock it.
+enum FileLockFailure {
+    Failed(LockFailure),
+    /// The path is sound, but this process may not write there.
+    NotWritable(AdapterError),
+}
+
+impl From<LockFailure> for FileLockFailure {
+    fn from(failure: LockFailure) -> FileLockFailure {
+        FileLockFailure::Failed(failure)
+    }
+}
+
+/// Classify a failure to create or open the lock file.
+fn write_failure(operation: &str, path: &Path, err: io::Error) -> FileLockFailure {
+    let kind = err.kind();
+    let error = adapter(operation, path, err);
+    match kind {
+        io::ErrorKind::PermissionDenied | io::ErrorKind::ReadOnlyFilesystem => {
+            FileLockFailure::NotWritable(error)
+        }
+        _ => FileLockFailure::Failed(LockFailure::Io(error)),
+    }
+}
+
+/// Take an exclusive nonblocking flock on an open file or directory.
+fn flock_exclusive(file: File, path: &Path) -> Result<FileGuard, LockFailure> {
+    match rustix::fs::flock(&file, rustix::fs::FlockOperation::NonBlockingLockExclusive) {
+        Ok(()) => Ok(FileGuard { _file: file }),
+        Err(rustix::io::Errno::WOULDBLOCK) => Err(LockFailure::Busy),
+        Err(err) => Err(LockFailure::Io(AdapterError::new(
+            "flock",
+            Some(path.display().to_string()),
+            err.to_string(),
+        ))),
+    }
+}
+
+/// Acquire an exclusive nonblocking flock on an existing directory, opened
+/// for reading only.
+fn lock_directory(path: &Path) -> Result<FileGuard, LockFailure> {
+    let directory = File::open(path).map_err(|e| LockFailure::Io(adapter("open", path, e)))?;
+    flock_exclusive(directory, path)
+}
 
 /// Whether `path` is a symlink, following nothing.
 fn is_symlink(path: &Path) -> bool {
@@ -466,10 +530,18 @@ fn refuse_substituted_lock_path(path: &Path, boundary: &Path) -> Result<(), Lock
 /// boundary and the lock must be a real directory, and the lock itself must
 /// be a regular file.
 pub fn lock_file_within(path: &Path, boundary: &Path) -> Result<FileGuard, LockFailure> {
+    try_lock_file(path, boundary).map_err(|failure| match failure {
+        FileLockFailure::Failed(failure) => failure,
+        FileLockFailure::NotWritable(error) => LockFailure::Io(error),
+    })
+}
+
+/// [`lock_file_within`], with a missing write permission kept apart from
+/// every other failure.
+fn try_lock_file(path: &Path, boundary: &Path) -> Result<FileGuard, FileLockFailure> {
     refuse_substituted_lock_path(path, boundary)?;
     if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent)
-            .map_err(|e| LockFailure::Io(adapter("create_dir", parent, e)))?;
+        fs::create_dir_all(parent).map_err(|e| write_failure("create_dir", parent, e))?;
     }
     // Re-check after creation: a concurrent writer could have substituted a
     // component between the check and the create.
@@ -483,7 +555,7 @@ pub fn lock_file_within(path: &Path, boundary: &Path) -> Result<FileGuard, LockF
     }
     let file = options
         .open(path)
-        .map_err(|e| LockFailure::Io(adapter("open", path, e)))?;
+        .map_err(|e| write_failure("open", path, e))?;
     let meta = file
         .metadata()
         .map_err(|e| LockFailure::Io(adapter("stat", path, e)))?;
@@ -492,17 +564,10 @@ pub fn lock_file_within(path: &Path, boundary: &Path) -> Result<FileGuard, LockF
             "contain",
             Some(path.display().to_string()),
             format!("{} is not a regular file", path.display()),
-        )));
+        ))
+        .into());
     }
-    match rustix::fs::flock(&file, rustix::fs::FlockOperation::NonBlockingLockExclusive) {
-        Ok(()) => Ok(FileGuard { _file: file }),
-        Err(rustix::io::Errno::WOULDBLOCK) => Err(LockFailure::Busy),
-        Err(err) => Err(LockFailure::Io(AdapterError::new(
-            "flock",
-            Some(path.display().to_string()),
-            err.to_string(),
-        ))),
-    }
+    Ok(flock_exclusive(file, path)?)
 }
 
 /// [`lock_file_within`] with the lock's own parent as the boundary.
@@ -534,27 +599,59 @@ pub fn check_state_dir(root: &Path) -> Result<(), AdapterError> {
     Ok(())
 }
 
+/// Repeat `attempt` while the lock is busy and `deadline` has not passed.
+/// The first attempt always runs.
+fn retry_until<T, E>(
+    deadline: Instant,
+    busy: impl Fn(&E) -> bool,
+    attempt: impl Fn() -> Result<T, E>,
+) -> Result<T, E> {
+    let mut pause = Duration::from_millis(25);
+    loop {
+        let result = attempt();
+        let now = Instant::now();
+        match &result {
+            Err(failure) if busy(failure) && now < deadline => {
+                std::thread::sleep(pause.min(deadline - now));
+                pause = (pause * 2).min(Duration::from_millis(200));
+            }
+            _ => return result,
+        }
+    }
+}
+
 impl WriteCoordinator for LockFileCoordinator {
     fn lock(&self) -> Result<Box<dyn WriteGuard + '_>, LockFailure> {
         check_state_dir(&self.root).map_err(LockFailure::Io)?;
+        let deadline = Instant::now() + self.wait;
+        // Every writer takes the directory first, so two writers of this
+        // version never wait for each other in a circle.
+        let directory = match retry_until(
+            deadline,
+            |failure| matches!(failure, LockFailure::Busy),
+            || lock_directory(&self.root),
+        ) {
+            Ok(guard) => Some(guard),
+            Err(LockFailure::Busy) => return Err(LockFailure::Busy),
+            // Some network filesystems lock no directory. The file decides.
+            Err(LockFailure::Io(_)) => None,
+        };
         // The Git metadata directory is the containment boundary: no
         // component below it may be substituted.
-        let deadline = Instant::now() + self.wait;
-        let mut pause = Duration::from_millis(25);
-        loop {
-            match lock_file_within(&self.lock_path, &self.boundary) {
-                Ok(guard) => return Ok(Box::new(guard)),
-                Err(LockFailure::Busy) => {
-                    let now = Instant::now();
-                    if now >= deadline {
-                        return Err(LockFailure::Busy);
-                    }
-                    std::thread::sleep(pause.min(deadline - now));
-                    pause = (pause * 2).min(Duration::from_millis(200));
-                }
-                Err(other) => return Err(other),
-            }
-        }
+        let private = match retry_until(
+            deadline,
+            |failure| matches!(failure, FileLockFailure::Failed(LockFailure::Busy)),
+            || try_lock_file(&self.lock_path, &self.boundary),
+        ) {
+            Ok(guard) => Some(guard),
+            Err(FileLockFailure::NotWritable(_)) if directory.is_some() => None,
+            Err(FileLockFailure::NotWritable(error)) => return Err(LockFailure::Io(error)),
+            Err(FileLockFailure::Failed(failure)) => return Err(failure),
+        };
+        Ok(Box::new(WorktreeGuard {
+            _private: private,
+            _directory: directory,
+        }))
     }
 }
 

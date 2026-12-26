@@ -92,7 +92,8 @@ The lock codec writes format 3 and reads formats 2 and 3. Format 3 adds one cove
 `LockStateStore::save` validates the state value and compares the stored bytes with the expected bytes.
 A mismatch returns `StateFailure::Conflict`.
 The application acquires the project write lock before this save.
-That lock uses a worktree-private path under Git metadata, so the committed file is never the process lock.
+That lock is on the project root directory, then on a worktree-private file under Git metadata, so the committed file is never the process lock.
+The [state guide](../../docs/state.md#8-durability-and-locks) explains why there are two and when the file is skipped.
 
 The store checks which state files exist before it selects a decoder.
 A lone version 1 file returns `StateFailure::Legacy`, and both files return `StateFailure::Ambiguous`.
@@ -107,15 +108,15 @@ After the rename, a directory synchronization error leaves the new content in pl
 The advisory lock coordinates Memoria processes.
 It does not prevent an editor or Git from changing files.
 The operating system releases the lock after the process exits.
-The lock file remains on disk.
+The lock file under Git metadata remains on disk. The directory lock leaves nothing.
 
 Each lock attempt is nonblocking.
-`LockFileCoordinator::with_wait` gives the project write lock a wait budget, and a busy lock is retried every 25 to 200 milliseconds until that budget ends.
+`LockFileCoordinator::with_wait` gives the project write lock a wait budget, and a busy lock is retried every 25 to 200 milliseconds until that budget ends. Both locks share the budget.
 So reviewers who acknowledge at the same moment take turns instead of failing.
 The executable sets the budget from `MEMORIA_LOCK_WAIT_MS`, 10 seconds by default.
 Without a budget, the coordinator reports a busy lock at once.
 
-Source evidence: [state.rs:326](src/state.rs#L326), [fs.rs:202](src/fs.rs#L202), [fs.rs:337](src/fs.rs#L337), and [fs.rs:538](src/fs.rs#L538).
+Source evidence: [state.rs:326](src/state.rs#L326), [fs.rs:202](src/fs.rs#L202), [fs.rs:337](src/fs.rs#L337), and [fs.rs:624](src/fs.rs#L624).
 
 ## Formats and artifact limits
 

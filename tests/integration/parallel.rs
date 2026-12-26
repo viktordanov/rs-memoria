@@ -326,6 +326,180 @@ fn a_busy_lock_is_awaited_and_a_zero_wait_refuses_at_once() {
     assert_eq!(outcome(&output), (0, vec![]));
 }
 
+/// Git metadata without write permission, as an agent sandbox presents it.
+/// Dropping the guard restores the modes, so the fixture can be removed.
+#[cfg(unix)]
+struct ReadOnlyGit(Vec<(PathBuf, u32)>);
+
+#[cfg(unix)]
+impl ReadOnlyGit {
+    /// `None` when permissions do not bind this user, as for root.
+    fn new(project: &Project) -> Option<ReadOnlyGit> {
+        use std::os::unix::fs::PermissionsExt as _;
+        fn collect(path: &Path, entries: &mut Vec<(PathBuf, u32)>) {
+            let meta = std::fs::symlink_metadata(path).unwrap();
+            if meta.file_type().is_symlink() {
+                return;
+            }
+            entries.push((path.to_path_buf(), meta.permissions().mode()));
+            if meta.is_dir() {
+                for entry in std::fs::read_dir(path).unwrap() {
+                    collect(&entry.unwrap().path(), entries);
+                }
+            }
+        }
+        let git = project.root.join(".git");
+        let mut entries = Vec::new();
+        collect(&git, &mut entries);
+        for (path, mode) in &entries {
+            let mode = std::fs::Permissions::from_mode(mode & !0o222);
+            std::fs::set_permissions(path, mode).unwrap();
+        }
+        let guard = ReadOnlyGit(entries);
+        let probe = git.join("probe");
+        if std::fs::write(&probe, "x").is_ok() {
+            std::fs::remove_file(&probe).unwrap();
+            return None;
+        }
+        Some(guard)
+    }
+}
+
+#[cfg(unix)]
+impl Drop for ReadOnlyGit {
+    fn drop(&mut self) {
+        use std::os::unix::fs::PermissionsExt as _;
+        for (path, mode) in &self.0 {
+            let _ = std::fs::set_permissions(path, std::fs::Permissions::from_mode(*mode));
+        }
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn a_writer_needs_no_write_access_to_git_metadata() {
+    let project = shared();
+    project.append("c/sub/x.rs", "// pending\n");
+    let c = capture(&project, &project.root, "c/README.md");
+    let before: Vec<PathBuf> = project
+        .tree_snapshot()
+        .into_keys()
+        .map(PathBuf::from)
+        .collect();
+    let Some(_read_only) = ReadOnlyGit::new(&project) else {
+        return;
+    };
+    // Another writer holds the project folder: a zero wait refuses, and a
+    // positive one takes its turn.
+    let holder = std::fs::File::open(&project.root).unwrap();
+    holder.lock().unwrap();
+    let refused = project
+        .command(&project.root, &ack_args("c/README.md", &c, "fixture"))
+        .env("MEMORIA_LOCK_WAIT_MS", "0")
+        .output()
+        .unwrap();
+    assert_eq!(outcome(&refused), (3, vec!["state_busy".to_string()]));
+    let mut child = project
+        .command(&project.root, &ack_args("c/README.md", &c, "fixture"))
+        .env("MEMORIA_LOCK_WAIT_MS", "60000")
+        .stdout(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    std::thread::sleep(std::time::Duration::from_millis(1500));
+    assert!(
+        child.try_wait().unwrap().is_none(),
+        "the writer still waits"
+    );
+    drop(holder);
+    let output = child.wait_with_output().unwrap();
+    assert_eq!(outcome(&output), (0, vec![]));
+    assert_eq!(status_of(&project, "c/README.md"), "current");
+    let after: Vec<PathBuf> = project
+        .tree_snapshot()
+        .into_keys()
+        .map(PathBuf::from)
+        .collect();
+    assert_eq!(after, before, "the lock leaves nothing in the worktree");
+    // The other write commands take the same lock.
+    for args in [
+        vec!["render", "c/README.md"],
+        vec![
+            "invalidate",
+            "doc:c/README.md",
+            "--reason",
+            "Check the page once more after the move.",
+        ],
+        vec!["init", "--apply"],
+    ] {
+        let output = project.run(&args);
+        assert_eq!(
+            output.status.code(),
+            Some(0),
+            "{args:?}: {}",
+            stderr(&output)
+        );
+    }
+}
+
+#[test]
+fn a_linked_worktree_does_not_wait_for_a_writer_in_the_main_one() {
+    let project = shared();
+    let (_parent, linked) = worktree(&project, "lane");
+    let holder = std::fs::File::open(&project.root).unwrap();
+    holder.lock().unwrap();
+    let invalidate = |cwd: &Path| {
+        let args = [
+            "invalidate",
+            "doc:c/README.md",
+            "--reason",
+            "Check that each worktree has its own lock.",
+            "--format",
+            "json",
+        ];
+        let output = project
+            .command(cwd, &args)
+            .env("MEMORIA_LOCK_WAIT_MS", "0")
+            .output()
+            .unwrap();
+        outcome(&output)
+    };
+    assert_eq!(invalidate(&linked), (0, vec![]));
+    assert_eq!(
+        invalidate(&project.root),
+        (3, vec!["state_busy".to_string()])
+    );
+}
+
+#[test]
+fn both_locks_share_one_wait() {
+    use memoria_application::ports::{LockFailure, WriteCoordinator as _};
+    use std::time::{Duration, Instant};
+    let project = Project::empty_repo();
+    let lock = project.write_lock();
+    std::fs::create_dir_all(lock.parent().unwrap()).unwrap();
+    // An older version holds its lock throughout; a newer one leaves the
+    // project folder after three quarters of the wait.
+    let _older = memoria_infrastructure::fs::lock_file(&lock).unwrap_or_else(|_| panic!("lock"));
+    let newer = std::fs::File::open(&project.root).unwrap();
+    newer.lock().unwrap();
+    let release = std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(1500));
+        drop(newer);
+    });
+    let coordinator =
+        memoria_infrastructure::LockFileCoordinator::new(project.root.clone(), lock.clone())
+            .with_wait(Duration::from_millis(2000));
+    let started = Instant::now();
+    assert!(matches!(coordinator.lock(), Err(LockFailure::Busy)));
+    let waited = started.elapsed();
+    release.join().unwrap();
+    assert!(waited >= Duration::from_millis(2000), "{waited:?}");
+    assert!(
+        waited < Duration::from_millis(3200),
+        "one budget: {waited:?}"
+    );
+}
+
 #[test]
 fn an_invalid_lock_wait_is_a_usage_error_for_mutations_only() {
     let project = shared();

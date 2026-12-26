@@ -229,15 +229,16 @@ A state write does these steps in order:
 
 The temporary file uses the reserved name `.memoria.lock.tmp.<32 lowercase hexadecimal characters>`. An existing state file keeps its mode. A new state file uses mode `0600`.
 
-The committed file never acts as the process lock. The write lock uses the worktree-private path that this command returns:
+The committed file never acts as the process lock. A write command takes two advisory locks, in this order:
 
-```sh
-git rev-parse --git-path memoria/write.lock
-```
+1. **The project root directory.** This lock needs only read access and creates no file, so a sandbox that protects `.git` does not stop an acknowledgement.
+2. **The file that `git rev-parse --git-path memoria/write.lock` names.** Versions up to 0.9.2 use only this lock, so it makes them and this version take turns.
 
-Linked worktrees get separate locks. Read-only commands create no lock, no temporary file, and no directory.
+Memoria skips the second lock when it holds the first one and may not write under the Git directory. In that case, an earlier version that can write there does not wait for this one. Some filesystems cannot lock a directory. There, the second lock is required, because a write must never run without a lock.
 
-Memoria composes that lock path from the absolute Git directory, so a symlinked metadata directory keeps its real location. It refuses a symlink, a special file, or a substituted parent between the Git directory and the lock. A refused path ends the command with exit 4 and no write.
+Both locks share one [wait](cli.md#the-write-lock-and-state_busy). Linked worktrees have separate roots and separate Git directories, so they get separate locks. Read-only commands create no lock, no temporary file, and no directory.
+
+Memoria composes the second path from the absolute Git directory, so a symlinked metadata directory keeps its real location. It refuses a symlink, a special file, or a substituted parent between the Git directory and the lock. A refused path ends the command with exit 4 and no write.
 
 Local Linux and macOS filesystems are the durability boundary. Windows and network filesystem locking are outside this release.
 
