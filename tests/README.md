@@ -100,7 +100,7 @@ An invalidation requests a review with an explicit reason, even without a file c
 | [configuration.rs](integration/configuration.rs) | Supported settings, section guide registration rules, `ignore` and `include` pattern meaning on the shared glob engine, explicit configuration errors, and the `lint` hint for a named file that no document covers |
 | [packets.rs](integration/packets.rs) | Artifact transport, limits, integrity, replay, and concurrency |
 | [parallel.rs](integration/parallel.rs) | Independent reviewers in one checkout: simultaneous acknowledgements, shared sources, import waiting, competing reviewers, the lock wait, and worktree integration |
-| [quiet_output.rs](integration/quiet_output.rs) | Default human output on stdout and stderr together: hints and progress only on request, review hunks, `explain` next steps, the guidance assessment, and the warning for untracked inputs |
+| [quiet_output.rs](integration/quiet_output.rs) | Default human output on stdout and stderr together: hints and progress only on request, review hunks, `explain` next steps, the guidance assessment, the warning for untracked inputs, and printed commands that run as they stand |
 | [edges.rs](integration/edges.rs) | Discovery, paths, configuration, and corrupt state |
 | [portability.rs](integration/portability.rs) | Host rules against repository policy, and clean clones |
 | [guidance.rs](integration/guidance.rs) | Setup preview and its proposals, guidance visibility, advisory behavior, section guide layers, the agent-instructions cookbook run, and the one-guide example of `docs/workflow.md` |
