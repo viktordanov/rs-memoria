@@ -1585,6 +1585,10 @@ Source evidence: [output delivery](../src/main.rs#L313) and [diagnostic types](.
 | 3 | A lock, snapshot, revision, or installation conflict prevents the operation. |
 | 4 | An I/O error, unsupported Git state, or corrupt state prevents success. |
 
+A project without `memoria.toml` does not use Memoria.
+`check`, `review`, `status`, and every other command that needs the file say so, name `memoria init`, and fail with `configuration_missing`, exit 1.
+Nothing is broken, and there is nothing to review.
+
 #### The write lock and `state_busy`
 
 `ack`, `invalidate`, `render`, and `init --apply` take one write lock for each worktree.

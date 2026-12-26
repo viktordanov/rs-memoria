@@ -334,7 +334,7 @@ pub fn read_root_config(services: &Services<'_>) -> Result<RootConfig, AppError>
     match services.files.kind(ROOT_CONFIG_PATH).map_err(io_error)? {
         FileKind::Missing => Err(AppError::validation(
             "configuration_missing",
-            format!("{ROOT_CONFIG_PATH} does not exist; run `memoria init` first"),
+            format!("This project does not use Memoria: it has no {ROOT_CONFIG_PATH}, so there is nothing to check or review. To set it up, run `memoria init`."),
         )
         .with_diagnostics(vec![])),
         FileKind::Regular => {

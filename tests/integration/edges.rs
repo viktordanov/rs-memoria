@@ -68,6 +68,17 @@ fn no_git_missing_config_and_unborn_head() {
     let (code, status) = project.json(&["status"]);
     assert_eq!(code, 1);
     assert_eq!(diagnostic_codes(&status), vec!["configuration_missing"]);
+    // An agent that tries a command here must learn that nothing is broken.
+    for command in ["check", "status", "review", "lint"] {
+        let output = project.run(&[command]);
+        assert_eq!(output.status.code(), Some(1), "{command}");
+        let text = stderr(&output);
+        assert!(
+            text.contains("This project does not use Memoria"),
+            "{command}: {text}"
+        );
+        assert!(text.contains("`memoria init`"), "{command}: {text}");
+    }
     // Apply refuses before any write while the root README is missing.
     let (code, refused) = project.json(&["init", "--apply"]);
     assert_eq!(code, 1, "{refused:?}");
