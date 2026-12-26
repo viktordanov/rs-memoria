@@ -48,7 +48,7 @@ Neither command changes files.
 | --- | --- |
 | `--root <directory>` | The directory must equal the Git worktree root. |
 | `--format human\|json` | Human text is the default. JSON produces one envelope on stdout. |
-| `--verbose` | Also print advisory hints and mutation progress notes on stderr. JSON output is the same with or without it. |
+| `--verbose` | Also report advisory hints, and print mutation progress notes on stderr. |
 | `--color auto\|always\|never` | Color human output. `auto`, the default, colors a stream only when it is a terminal, `NO_COLOR` is unset or empty, and `TERM` is not `dumb`. `always` colors a pipe too. JSON is never colored. Color adds escape sequences only: without them the text is the same bytes. |
 | `--help`, `--version` | These arguments print text. On a terminal, help uses the same colors as other human output. |
 
@@ -536,10 +536,10 @@ document.
 {
   "command": "review",
   "data": {
-    "artifact_digest": "d804b0144b601187",
+    "artifact_digest": "d9d32df89a099a78",
     "baseline": {
       "evidence_status": "verified",
-      "recorded_commit": "95353ccbde7a848a09e91b43df8c13189ee25569",
+      "recorded_commit": "d581480ea210251eb43f90a0ca3721d1c64e6cab",
       "result": "no-update",
       "reviewer": "fixture",
       "revision": 1,
@@ -650,13 +650,13 @@ document.
       "handoffs_total": 0
     },
     "snapshot": {
-      "baseline_digest": "d2cc4b3fdad018ad",
+      "baseline_digest": "7128fc4d1de1fa3b",
       "context_digest": "ac6f9a256466da33",
       "guidance_digest": "bb97f9223e4cba99",
       "inputs_digest": "659dabed259ca916",
       "selection_version": 2
     },
-    "token": "mrv3.28eed67913c9b2f6",
+    "token": "mrv3.1e0b8f5d35052cfa",
     "workflow": {
       "policy": "section-review-v2",
       "steps": [
@@ -669,29 +669,6 @@ document.
     }
   },
   "diagnostics": [
-    {
-      "code": "handoff_absent",
-      "column": null,
-      "details": {
-        "subtree": "legacy",
-        "target": "legacy/README.md"
-      },
-      "line": null,
-      "message": "legacy/README.md is a tracked document inside this document's folder, but this document neither links to it nor imports it, so both documents cover legacy/ and both are reviewed for changes there. Link to legacy/README.md to hand that folder off, or keep both reviews",
-      "path": "README.md",
-      "severity": "hint"
-    },
-    {
-      "code": "missing_import_hint",
-      "column": null,
-      "details": {
-        "target": "auth/README.md"
-      },
-      "line": null,
-      "message": "normal link to auth/README.md has no matching import; add an import if its summary belongs here",
-      "path": "README.md",
-      "severity": "hint"
-    },
     {
       "code": "navigation_disconnected",
       "column": null,
@@ -1497,8 +1474,8 @@ Severity is `error`, `warning`, or `hint`.
 The application sorts diagnostics by path, location, and code.
 Human diagnostics go to stderr.
 
-The default human output prints every error and every warning.
-It prints a hint only in these cases:
+By default, human output and JSON carry every error and every warning.
+They carry a hint only in these cases:
 
 - The command is `memoria lint`, which exists to report hints.
 - The command has `--verbose`.
@@ -1506,7 +1483,9 @@ It prints a hint only in these cases:
 A hint about the document that `review` or `explain` names follows the same rule, because link advice does not change what that review must read.
 
 Mutation progress notes (`memoria: ack: …`, `memoria: invalidate: …`, and the others) go to stderr only with `--verbose`, in both formats.
-JSON responses always carry every diagnostic, with or without `--verbose`.
+When JSON leaves hints out, the envelope counts them in `hints_omitted`, so a large project returns its state instead of repeating the same link advice in every response.
+A saved artifact never has that field.
+The `historical_coverage` hint of `memoria ack` always stays in JSON, because it reports what that command did.
 
 Argument errors honor an explicit JSON format request.
 They return `ok: false`, `data: null`, and a `usage_error` diagnostic with exit 2.

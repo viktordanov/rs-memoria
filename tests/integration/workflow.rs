@@ -65,8 +65,8 @@ fn baseline_workflow_reaches_a_passing_check() {
     let (code, check) = project.json(&["check"]);
     assert_eq!(code, 0, "{}", to_pretty(&check));
     assert!(get_bool(&check, &["data", "ok"]));
-    // Warnings and hints remain visible but do not fail.
-    let codes = diagnostic_codes(&check);
+    // Warnings and hints remain visible on request but do not fail.
+    let codes = diagnostic_codes(&project.verbose_json(&["check"]).1);
     assert!(codes.contains(&"navigation_disconnected".to_string()));
     assert!(codes.contains(&"missing_import_hint".to_string()));
 
@@ -924,7 +924,7 @@ fn missing_imports_and_cycles_report_exact_references() {
 fn disconnected_readme_stays_visible_with_a_warning() {
     let project = Project::seed();
     project.baseline();
-    let (code, graph) = project.json(&["graph"]);
+    let (code, graph) = project.verbose_json(&["graph"]);
     assert_eq!(code, 0);
     let Json::Array(nodes) = get(&graph, &["data", "nodes"]) else {
         panic!()

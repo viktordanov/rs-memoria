@@ -915,7 +915,7 @@ It must provide the affected paths and the reason.
 
 Optional lint hints must remain separate from failures.
 Default human output of other commands omits advisory hints, also for the document that `review` or `explain` names.
-`--verbose` and JSON output keep every hint.
+`--verbose` keeps every hint, in human output and in JSON.
 CI checks matching inputs and valid structure. It does not certify semantic correctness.
 
 Document pre-commit hook setup. Automatic hook installation is outside the initial scope.

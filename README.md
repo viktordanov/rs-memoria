@@ -382,7 +382,7 @@ export MEMORIA_REVIEWER="your-name"
 
 An explicit `--reviewer` always wins. The label records attribution, not authentication or authority, so agents pass their label explicitly.
 
-Commands print their result, every warning, and every error. Advisory hints, such as a link that hands nothing off, appear only in `memoria lint` and with `--verbose`. JSON output always carries every diagnostic.
+Commands print their result, every warning, and every error. Advisory hints, such as a link that hands nothing off, appear only in `memoria lint` and with `--verbose`, in human output and in JSON.
 
 ## Choose what your documents represent
 
@@ -544,7 +544,7 @@ Commands:
 Options:
       --root <DIRECTORY>  Project root. Must be the Git worktree root. Defaults to discovery from the current directory
       --format <FORMAT>   Output format [default: human] [possible values: human, json]
-      --verbose           Also print advisory hints and progress notes. JSON always carries every diagnostic
+      --verbose           Also report advisory hints, and print progress notes
       --color <COLOR>     Color human output on a terminal (auto), always, or never. NO_COLOR turns auto off. JSON is never colored [default: auto] [possible values: auto, always, never]
   -h, --help              Print help
   -V, --version           Print version

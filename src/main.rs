@@ -62,19 +62,48 @@ impl Progress for StderrProgress {
     }
 }
 
-/// The diagnostics the default human view prints.
+/// The diagnostics a response carries, in both formats.
 ///
 /// Errors and warnings always print. A hint is optional advice, so it prints
 /// only when the reader asked for advice: with `--verbose`, or from `lint`,
-/// which exists to report hints. JSON output never uses this filter.
-fn human_diagnostics(cli: &Cli, diagnostics: &[Diagnostic]) -> Vec<Diagnostic> {
+/// which exists to report hints.
+fn published_diagnostics(cli: &Cli, diagnostics: &[Diagnostic]) -> Vec<Diagnostic> {
     use memoria_application::error::Severity;
     let show_hints = cli.verbose || matches!(cli.command, Command::Lint);
     diagnostics
         .iter()
-        .filter(|diagnostic| diagnostic.severity != Severity::Hint || show_hints)
+        .filter(|diagnostic| {
+            diagnostic.severity != Severity::Hint
+                || show_hints
+                // Facts about this very `ack`, in no other JSON field.
+                || diagnostic.code == "historical_coverage"
+                    && cli.format == Format::Json
+        })
         .cloned()
         .collect()
+}
+
+/// One JSON envelope with the published diagnostics and, when hints were
+/// left out, their count. A review artifact never carries the count: its
+/// envelope is a closed schema that `ack` reads strictly.
+fn json_response(
+    cli: &Cli,
+    command: &str,
+    ok: bool,
+    data: &Detail,
+    diagnostics: &[Diagnostic],
+) -> String {
+    use memoria_infrastructure::json::{Json, to_pretty};
+    let published = published_diagnostics(cli, diagnostics);
+    let omitted = diagnostics.len() - published.len();
+    let mut envelope =
+        memoria_infrastructure::packet::generic_envelope(command, ok, data, &published);
+    if omitted > 0
+        && let Json::Object(map) = &mut envelope
+    {
+        map.insert("hints_omitted".into(), Json::Number(omitted as u64));
+    }
+    to_pretty(&envelope)
 }
 
 struct CommandOutput {
@@ -450,6 +479,7 @@ fn run(cli: &Cli) -> Result<CommandOutput, AppError> {
                 *full,
                 cli.format == Format::Human,
             )?;
+            outcome.diagnostics = published_diagnostics(cli, &outcome.diagnostics);
             let encode_failure = |failure| match failure {
                 memoria_application::ports::PacketFailure::Invalid { code, message } => {
                     AppError::validation(code, message)
@@ -806,7 +836,7 @@ fn bounded_output(
     code: &str,
     io: bool,
 ) -> Result<CommandOutput, AppError> {
-    let encoded = json::envelope(cli.command.name(), true, &data, &diagnostics).into_bytes();
+    let encoded = json_response(cli, cli.command.name(), true, &data, &diagnostics).into_bytes();
     if encoded.len() as u64 > limit || human.len() as u64 > limit {
         let message = format!(
             "The rendered output exceeds {limit} bytes (JSON: {}, human: {}).",
@@ -867,7 +897,7 @@ fn run_global_agent(
                         eprint!(
                             "{}",
                             err_painter.paint(&presentation::human::render_diagnostics(
-                                &human_diagnostics(cli, &outcome.diagnostics),
+                                &published_diagnostics(cli, &outcome.diagnostics),
                                 presentation::human::HumanOptions::stderr()
                             ))
                         );
@@ -1419,14 +1449,16 @@ fn main() -> ExitCode {
             let payload = match cli.format {
                 Format::Json => match result.raw_json {
                     Some(bytes) => bytes,
-                    None => json::envelope(command_name, true, &result.data, &result.diagnostics)
-                        .into_bytes(),
+                    None => {
+                        json_response(&cli, command_name, true, &result.data, &result.diagnostics)
+                            .into_bytes()
+                    }
                 },
                 Format::Human => {
                     eprint!(
                         "{}",
                         err_painter.paint(&presentation::human::render_diagnostics(
-                            &human_diagnostics(&cli, &result.diagnostics),
+                            &published_diagnostics(&cli, &result.diagnostics),
                             presentation::human::HumanOptions::stderr()
                         ))
                     );
@@ -1438,14 +1470,14 @@ fn main() -> ExitCode {
         Err(error) => {
             let payload = match cli.format {
                 Format::Json => {
-                    json::envelope(command_name, false, &error.data, &error.diagnostics)
+                    json_response(&cli, command_name, false, &error.data, &error.diagnostics)
                         .into_bytes()
                 }
                 Format::Human => {
                     eprint!(
                         "{}",
                         err_painter.paint(&presentation::human::render_diagnostics(
-                            &human_diagnostics(&cli, &error.diagnostics),
+                            &published_diagnostics(&cli, &error.diagnostics),
                             presentation::human::HumanOptions::stderr()
                         ))
                     );

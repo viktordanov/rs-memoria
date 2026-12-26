@@ -29,6 +29,10 @@ Update the executable in CI before you use this version locally. It calls a docu
 
 - An edit to `.gitignore`, `memoria.toml`, or a sidecar makes a document pending only when it adds or removes one of the document's sources. Before, one new ignore line made every document below it pending, although no reviewed file had changed.
 
+### Less output to read
+
+- JSON output leaves advisory hints out, as human output already did. `--verbose` and `memoria lint` return them, and `hints_omitted` counts what was left out. In a project with many links these hints were most of every response, and they pushed the `Stop` hook over its size limit. If a script reads hints from JSON, add `--verbose`.
+
 ### Development
 
 - The setup Action reads the HTTP status before the exit status of `curl`. A server error with a long error page is now retried, up to four attempts with growing pauses, and a missing release asset is named as missing.

@@ -37,7 +37,7 @@ pub struct Cli {
     /// Output format.
     #[arg(long, global = true, value_enum, default_value_t = Format::Human)]
     pub format: Format,
-    /// Also print advisory hints and progress notes. JSON always carries every diagnostic.
+    /// Also report advisory hints, and print progress notes.
     #[arg(long, global = true)]
     pub verbose: bool,
     /// Color human output on a terminal (auto), always, or never. NO_COLOR turns auto off. JSON is never colored.

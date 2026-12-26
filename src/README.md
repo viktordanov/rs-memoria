@@ -60,7 +60,7 @@ Commands:
 Options:
       --root <DIRECTORY>  Project root. Must be the Git worktree root. Defaults to discovery from the current directory
       --format <FORMAT>   Output format [default: human] [possible values: human, json]
-      --verbose           Also print advisory hints and progress notes. JSON always carries every diagnostic
+      --verbose           Also report advisory hints, and print progress notes
       --color <COLOR>     Color human output on a terminal (auto), always, or never. NO_COLOR turns auto off. JSON is never colored [default: auto] [possible values: auto, always, never]
   -h, --help              Print help
   -V, --version           Print version
@@ -130,9 +130,9 @@ The runner starts one three-second deadline at entry and bounds its input, its d
 One supervisor owns every process it starts, so an expired deadline terminates them before the runner returns.
 Its grammar has no format option, so an explicit `--format` value is a usage error.
 Human diagnostics go to stderr.
-`human_diagnostics` decides which ones print: every error and warning, and a hint only for `lint` or with `--verbose`.
+`published_diagnostics` decides which ones print: every error and warning, and a hint only for `lint` or with `--verbose`.
 Mutation progress notes print only with `--verbose`.
-JSON output never uses that filter.
+JSON output uses the same filter and counts what it left out in `hints_omitted`.
 The human renderer uses terminal width with an 80-column fallback and preserves structured evidence.
 It groups navigation warnings and import hints without changing individual JSON diagnostics.
 The final response goes to stdout.

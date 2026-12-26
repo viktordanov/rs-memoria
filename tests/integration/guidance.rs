@@ -300,8 +300,10 @@ fn guidance_edits_are_advisory_until_explicit_invalidation() {
         &Json::Number(6),
         "the advisory count is visible"
     );
-    // The advisory travels as a hint beside the existing warnings and hints,
+    // On request the advisory travels as a hint beside the existing warnings,
     // and `check` still exits 0.
+    let (code, check) = project.verbose_json(&["check"]);
+    assert_eq!(code, 0);
     assert!(
         diagnostic_codes(&check).contains(&"guidance_changed".to_string()),
         "{:?}",

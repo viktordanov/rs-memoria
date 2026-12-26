@@ -199,7 +199,7 @@ In a separate Git worktree, capture the artifact after your last edit, with `--s
 
 ## Output
 
-Commands print results, warnings, and errors. Advisory hints appear only in `memoria lint` and with `--verbose`. Run `memoria lint` before you change links or imports. JSON output carries every diagnostic.
+Commands print results, warnings, and errors. Advisory hints appear only in `memoria lint` and with `--verbose`. Run `memoria lint` before you change links or imports.
 
 ## When to load the other files
 

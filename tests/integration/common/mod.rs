@@ -234,6 +234,13 @@ impl Project {
     }
 
     /// Run with `--format json`, returning the exit code and parsed envelope.
+    /// JSON output with the advisory hints, which `--verbose` asks for.
+    pub fn verbose_json(&self, args: &[&str]) -> (i32, Json) {
+        let mut verbose = args.to_vec();
+        verbose.push("--verbose");
+        self.json(&verbose)
+    }
+
     pub fn json(&self, args: &[&str]) -> (i32, Json) {
         let mut full: Vec<&str> = args.to_vec();
         full.push("--format");
@@ -840,7 +847,12 @@ pub fn cookbook_run(project: &Project, args: &[&str]) -> String {
     let output = project.run(args);
     // A terminal shows the diagnostics before the closing status line.
     let text = format!("{}{}", stderr(&output), stdout(&output));
-    let text = text.replace(project.packets.path().to_str().unwrap(), "$dir");
+    // Memoria prints the real path. On macOS the temporary folder is reached
+    // through the `/var` link, so mask the resolved spelling first.
+    let resolved = project.packets.path().canonicalize().unwrap();
+    let text = text
+        .replace(resolved.to_str().unwrap(), "$dir")
+        .replace(project.packets.path().to_str().unwrap(), "$dir");
     let text = mask_hex(&text, "mrv3.", "mrv3.<token>");
     let text = mask_artifact_ids(&text);
     // Hunk context lines end in spaces; the page stores them trimmed.

@@ -1,7 +1,7 @@
 //! Default human output carries results, failures, and the next action.
 //!
-//! Advisory hints and progress notes print only on request. JSON carries
-//! every diagnostic either way. Each case checks stdout and stderr together.
+//! Advisory hints and progress notes print only on request, in human output
+//! and in JSON. Each case checks stdout and stderr together.
 
 use crate::common;
 
@@ -53,8 +53,10 @@ fn routine_commands_print_no_hints_by_default() {
         assert_eq!(output.status.code(), Some(0), "{args:?}");
         assert_eq!(stderr(&output), "", "{args:?}");
         assert!(!stdout(&output).is_empty(), "{args:?}");
-        // The same hints remain in the machine output.
+        // The machine output follows the same rule.
         let (_, value) = project.json(&args);
+        assert_eq!(hint_codes(&value), Vec::<String>::new(), "{args:?}");
+        let (_, value) = project.verbose_json(&args);
         let hints = hint_codes(&value);
         assert!(
             hints.contains(&"missing_import_hint".to_string()),
@@ -68,15 +70,12 @@ fn routine_commands_print_no_hints_by_default() {
 }
 
 #[test]
-fn verbose_restores_hints_and_never_changes_json() {
+fn verbose_restores_hints_in_human_output() {
     let project = hinted();
     let output = project.run(&["review", "--verbose"]);
     let err = stderr(&output);
     assert!(err.contains("hint [missing_import_hint]"), "{err}");
     assert!(err.contains("hint [handoff_not_applied]"), "{err}");
-    let quiet = project.run(&["check", "--format", "json"]);
-    let verbose = project.run(&["check", "--format", "json", "--verbose"]);
-    assert_eq!(quiet.stdout, verbose.stdout);
 }
 
 #[test]
@@ -108,7 +107,7 @@ fn document_reviews_and_explanations_print_no_link_advice() {
     assert_eq!(pending.status.code(), Some(0), "{}", stderr(&pending));
     assert_eq!(stderr(&pending), "");
     assert!(stdout(&pending).starts_with("Review README.md"));
-    // The advice stays available on request and in JSON.
+    // The advice stays available on request.
     for args in [
         vec!["explain", "README.md", "--verbose"],
         vec!["review", "README.md", "--verbose"],
@@ -125,7 +124,7 @@ fn document_reviews_and_explanations_print_no_link_advice() {
         );
     }
     for args in [vec!["explain", "README.md"], vec!["review", "README.md"]] {
-        let (_, value) = project.json(&args);
+        let (_, value) = project.verbose_json(&args);
         let hints = hint_codes(&value);
         assert!(
             hints.contains(&"missing_import_hint".to_string()),
@@ -330,9 +329,14 @@ fn a_guidance_change_is_one_assessment_item() {
     assert!(view.contains("memoria invalidate doc:<DOCUMENT>"), "{view}");
     assert!(view.contains("Do not acknowledge them"), "{view}");
 
-    // check passes, keeps the hint in JSON, and prints none by default.
+    // check passes, counts the change in JSON, and prints no hint by default.
     let (code, check) = project.json(&["check"]);
     assert_eq!(code, 0);
+    assert_eq!(
+        get_u64(&check, &["data", "guidance", "changed_documents"]),
+        2
+    );
+    let (_, check) = project.verbose_json(&["check"]);
     assert!(hint_codes(&check).contains(&"guidance_changed".to_string()));
     assert_eq!(stderr(&project.run(&["check"])), "");
 
@@ -510,10 +514,10 @@ fn an_unused_section_guide_is_a_hint_for_lint_and_verbose_only() {
         let output = project.run(&args);
         let shown = format!("{}{}", stdout(&output), stderr(&output));
         assert!(!shown.contains("section_guidance_unused"), "{args:?}");
-        let (_, value) = project.json(&args);
+        let (_, value) = project.verbose_json(&args);
         assert!(
             hint_codes(&value).contains(&"section_guidance_unused".to_string()),
-            "{args:?}: JSON keeps every diagnostic"
+            "{args:?}"
         );
     }
     for args in [vec!["lint"], vec!["status", "--verbose"]] {
@@ -524,4 +528,23 @@ fn an_unused_section_guide_is_a_hint_for_lint_and_verbose_only() {
             "{args:?}: {shown}"
         );
     }
+}
+
+#[test]
+fn json_leaves_hints_out_and_counts_them() {
+    let project = hinted();
+    for args in [vec!["review"], vec!["status", "--summary"], vec!["check"]] {
+        let (_, value) = project.json(&args);
+        assert_eq!(hint_codes(&value), Vec::<String>::new(), "{args:?}");
+        assert!(get_u64(&value, &["hints_omitted"]) > 0, "{args:?}");
+        let mut verbose = args.clone();
+        verbose.push("--verbose");
+        let (_, value) = project.json(&verbose);
+        assert!(hint_codes(&value).contains(&"missing_import_hint".to_string()));
+    }
+    let (_, value) = project.json(&["lint"]);
+    assert!(
+        !hint_codes(&value).is_empty(),
+        "lint exists to report hints"
+    );
 }
