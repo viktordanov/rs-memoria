@@ -31,7 +31,7 @@ This arrangement keeps the public command list with the command entry point.
 
 <!-- memoria:export id="cli-help" -->
 ```text
-Memoria 0.9.2 — CI for your docs
+Memoria 0.10.0 — CI for your docs
 
 Keep a project's documented mental model connected to its code.
 
@@ -66,7 +66,7 @@ Options:
   -V, --version           Print version
 
 Start here: memoria onboard
-Guides:     https://github.com/viktordanov/rs-memoria/tree/v0.9.2/docs
+Guides:     https://github.com/viktordanov/rs-memoria/tree/v0.10.0/docs
 ```
 <!-- /memoria:export -->
 

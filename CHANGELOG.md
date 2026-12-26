@@ -4,7 +4,8 @@ This file records user-visible changes in Memoria. The project maintainer owns r
 
 Contents:
 
-- [Unreleased](#unreleased)
+- [0.10.0](#0100---2026-12-26)
+- [Migration to 0.10.0](#migration-to-0100)
 - [0.9.2](#092---2026-10-11)
 - [0.9.1](#091---2026-10-11)
 - [0.9.0](#090---2026-10-11)
@@ -21,9 +22,11 @@ Contents:
 - [0.3.0](#030---2026-09-09)
 - [0.2.0](#020).
 
-## Unreleased
+## 0.10.0 - 2026-12-26
 
-Update the executable in CI before you use this version locally. It calls a document current after a rule edit that selects the same files, and an older `memoria check` still calls it pending.
+CAUTION: This release removes the `Stop` hook commands. If you installed the hook, follow [Migration to 0.10.0](#migration-to-0100) before you upgrade.
+
+Update the executable in CI before you use this version locally. It calls a document current after a rule edit that selects the same files, and an older `memoria check` still calls it pending. No state, configuration, token, or saved-artifact format changes from 0.9.2.
 
 ### Fewer reviews that change nothing
 
@@ -87,6 +90,14 @@ Update the executable in CI before you use this version locally. It calls a docu
 - The setup Action reads the HTTP status before the exit status of `curl`. A server error with a long error page is now retried, up to four attempts with growing pauses, and a missing release asset is named as missing.
 - The infrastructure tests compile on macOS again.
 - A push or pull request that changes only the landing page in `site/` runs no Acceptance or Setup Action job. `site/` changes alongside documentation still run the documentation job, and alongside code the full build.
+
+## Migration to 0.10.0
+
+1. If you installed the `Stop` hook, run `memoria agent hook uninstall --target claude` or `--target codex` with 0.9.2. If you already upgraded, follow [the manual steps](docs/agents.md#5-a-stop-hook-from-an-older-version).
+2. Update the executable in CI, then everywhere else. For a generated workflow, `memoria integrations github upgrade --version 0.10.0 --action-ref v0.10.0 --apply` also adds the new pull request rule.
+3. If you edited that workflow by hand, Memoria does not change it. Set the version yourself. The [GitHub guide](docs/github-actions.md#3-the-generated-workflow) shows the new check step.
+4. Run `memoria agent upgrade` for each installed skill. Its text changed.
+5. If a script reads hints from JSON output, add `--verbose`.
 
 ## 0.9.2 - 2026-10-11
 

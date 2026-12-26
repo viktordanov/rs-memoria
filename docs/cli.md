@@ -293,7 +293,7 @@ The project block reports three facts, each with the command that completes it:
 | --- | --- |
 | `Memoria` | `not set up`, the document count with `all current` or the number pending, or `needs attention` with the first error code. |
 | `Agent skill` | `not installed`, or each installed local skill with its state, for example `claude · outdated`. A skill whose status cannot be read shows `unreadable` with the error code. Every action names its target, because a bare agent command detects one only when exactly one of `.claude` and `.agents` exists. |
-| `CI check` | `not installed`, or the managed workflow path with its state. An edited workflow is `customized, kept`: Memoria never overwrites it, and nothing is broken. When CI installs another Memoria version than this one, the row adds, for example, `CI runs 0.7.0, this is 0.9.2`, because two versions can disagree about the same document. |
+| `CI check` | `not installed`, or the managed workflow path with its state. An edited workflow is `customized, kept`: Memoria never overwrites it, and nothing is broken. When CI installs another Memoria version than this one, the row adds, for example, `CI runs 0.7.0, this is 0.10.0`, because two versions can disagree about the same document. |
 
 Outside a Git repository, the hub omits the project block. Each topic is a short static guide: `review` gives the five review steps, `agent` the skill, and `ci` the GitHub Actions check. Every view stays under about 1,000 tokens.
 

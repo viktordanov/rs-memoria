@@ -464,7 +464,7 @@ memoria --version
 Each [GitHub release](https://github.com/viktordanov/rs-memoria/releases/latest) carries archives for Linux (x86_64 and ARM64, glibc) and macOS (Apple Silicon and Intel), each with a `.sha256` checksum file. For example, on x86_64 Linux:
 
 ```sh
-version=0.9.2
+version=0.10.0
 archive=memoria-$version-x86_64-unknown-linux-gnu.tar.gz
 gh release download "v$version" -R viktordanov/rs-memoria -p "$archive*"
 sha256sum -c "$archive.sha256"
@@ -484,7 +484,7 @@ cd rs-memoria
 cargo install --locked --path .
 ```
 
-To build one release instead of the current `main`, check out its tag first, for example `git checkout v0.9.2`. An older tag pins its own toolchain: 0.8.0 builds with Rust 1.96. The executable is called `memoria`, and Cargo installs it in `~/.cargo/bin`.
+To build one release instead of the current `main`, check out its tag first, for example `git checkout v0.10.0`. An older tag pins its own toolchain: 0.8.0 builds with Rust 1.96. The executable is called `memoria`, and Cargo installs it in `~/.cargo/bin`.
 
 ## Find the right guide
 
@@ -509,7 +509,7 @@ This is the complete top-level interface. The command entry-point documentation 
 
 <!-- memoria:import src="src/README.md#cli-help" -->
 ```text
-Memoria 0.9.2 — CI for your docs
+Memoria 0.10.0 — CI for your docs
 
 Keep a project's documented mental model connected to its code.
 
@@ -544,7 +544,7 @@ Options:
   -V, --version           Print version
 
 Start here: memoria onboard
-Guides:     https://github.com/viktordanov/rs-memoria/tree/v0.9.2/docs
+Guides:     https://github.com/viktordanov/rs-memoria/tree/v0.10.0/docs
 ```
 <!-- /memoria:import -->
 
