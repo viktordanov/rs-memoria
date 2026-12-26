@@ -231,21 +231,24 @@ CAUTION: Do not merge conflicting identifier ranges by hand. If two branches cre
 
 ## 7. Git settings
 
-The merge driver needs one rule in the project and one setting in each clone. Memoria writes neither of them: `memoria init --apply` creates only the configuration and the state file.
+The merge driver and the readable diff share one rule in the project. Each one also needs a setting in each clone. Memoria writes none of them: `memoria init --apply` creates only the configuration and the state file.
 
-1. Add this rule to `.gitattributes` in the project root. If the file has the older rule `/memoria.lock binary`, replace it, because `binary` turns the driver off.
+1. Add this rule to `.gitattributes` in the project root. If the file has the older rule `/memoria.lock binary`, replace it, because `binary` turns off the driver and the readable diff.
 
    ```gitattributes
-   /memoria.lock -text merge=memoria
+   /memoria.lock -text diff=memoria merge=memoria
    ```
 
    Git applies the last matching line, so put this rule after any broad `* text` rule. `-text` prevents newline conversion.
-2. Register the driver in each clone. Linked worktrees share this setting.
+2. Register the merge driver and the readable diff in each clone. Linked worktrees share these settings.
 
    ```sh
    git config merge.memoria.driver "memoria state merge-driver %O %A %B"
+   git config diff.memoria.textconv "memoria state inspect --file"
    ```
-3. Run `memoria review`. The root README can be pending, because it usually covers `.gitattributes`.
+3. Run `memoria review`. The edit in step 1 can make one document pending, usually the root README, because that document covers `.gitattributes`.
+
+### Merge results
 
 For each document, the driver takes one complete review from one branch:
 
@@ -259,7 +262,13 @@ For each document, the driver takes one complete review from one branch:
 
 The driver reads review records, not project files, so a clean merge does not prove that the documents are current. Run `memoria check` after the merge. If both branches changed the inputs of one document, nobody reviewed the combination, and that document is pending.
 
-A clone without the setting in step 2 reports the ordinary conflict. The merge button on GitHub does not run merge drivers, so a pull request can still show a conflict on `memoria.lock`. In that case, merge the target branch into your branch locally, then push.
+A clone without the merge driver setting reports the ordinary conflict. The merge button on GitHub does not run merge drivers, so a pull request can still show a conflict on `memoria.lock`. In that case, merge the target branch into your branch locally, then push.
+
+### Read the lock in a diff
+
+With the `diff.memoria.textconv` setting, `git diff`, `git log -p`, and `git show <commit>` show `memoria.lock` as the text of `memoria state inspect`. The stored bytes do not change. A clone without the setting shows only that the binary files differ. GitHub does not run the command, so a pull request does not show the text.
+
+If `memoria` is not installed or cannot read one version, Git stops with `unable to read files to diff`. To show the other files, add `--no-textconv`.
 
 ## 8. Durability and locks
 

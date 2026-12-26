@@ -68,7 +68,7 @@ The [CLI grammar](../src/presentation/cli.rs#L13) defines the command arguments.
 | `*.md`, `*.markdown` with a marker | A Markdown file with an export, import, or section marker outside code is an opted-in document. |
 | `README.memoria.toml` | An optional sidecar defines local rules beside a README. |
 | `memoria.lock` | This generated file contains the latest review for each document and the active invalidations. |
-| `.gitattributes` | The rule `/memoria.lock -text merge=memoria` prevents newline conversion and selects the [merge driver](state.md#7-git-settings). |
+| `.gitattributes` | The rule `/memoria.lock -text diff=memoria merge=memoria` prevents newline conversion and selects the [readable diff and the merge driver](state.md#7-git-settings). |
 
 Commit `memoria.toml` and `memoria.lock` together.
 Memoria owns the bytes of `memoria.lock`; do not edit it.
@@ -507,6 +507,7 @@ A document left alone stays listed until its next acknowledgement records the cu
 Without `--file`, the command inspects `memoria.lock` in the selected project.
 A missing file returns `state_missing` with exit 4.
 With `--file`, it resolves the path against the invocation directory, works outside Git, and needs no configuration.
+The human view then leaves out the path, so that two files with equal bytes give equal output.
 
 Inspection decodes stored bytes.
 It makes no freshness claim, and it offers no export, import, reset, or migration.

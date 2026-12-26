@@ -582,7 +582,10 @@ fn a_worktree_artifact_is_refused_when_the_integration_differs() {
 /// own a folder each, and the root README covers every file at the root.
 fn with_merge_driver() -> Project {
     let (project, _) = disjoint(2);
-    project.write(".gitattributes", "/memoria.lock -text merge=memoria\n");
+    project.write(
+        ".gitattributes",
+        "/memoria.lock -text diff=memoria merge=memoria\n",
+    );
     // The root README covers the new file, as the guide says.
     assert_eq!(project.pending(), ["README.md"]);
     project.ack_ok("README.md");
@@ -801,4 +804,33 @@ fn state_help_links_the_conflict_recovery() {
         env!("CARGO_PKG_VERSION")
     );
     assert!(help.contains(&link), "{help}");
+}
+
+#[test]
+fn git_diff_shows_a_readable_lock_after_the_documented_setup() {
+    let project = with_merge_driver();
+    let reason = "The retry policy changed";
+    let raised = project.json(&["invalidate", "doc:d01/README.md", "--reason", reason]);
+    assert_eq!(raised.0, 0);
+    let diff = |options: &[&str]| {
+        let args = [&["diff"], options, &["--", "memoria.lock"]].concat();
+        let output = try_git(&project, &project.root, &args);
+        assert_eq!(output.status.code(), Some(0), "{output:?}");
+        stdout(&output)
+    };
+    // A clone without the setting keeps the ordinary output.
+    assert!(diff(&[]).contains("Binary files"), "{}", diff(&[]));
+
+    let textconv = format!("'{}' state inspect --file", memoria_bin());
+    project.git(&["config", "diff.memoria.textconv", &textconv]);
+    let text = diff(&[]);
+    let added = |line: &str| line.starts_with('+') && line.contains(reason);
+    assert!(text.lines().any(added), "{text}");
+    // Every changed line comes from the lock, not from the path Git passed.
+    assert!(!text.contains("State file"), "{text}");
+    assert!(diff(&["--no-textconv"]).contains("Binary files"));
+    // `git show` still returns the stored bytes, which recovery depends on.
+    project.git(&["add", "memoria.lock"]);
+    let stored = project.git(&["show", ":0:memoria.lock"]);
+    assert_eq!(stored.stdout, project.state());
 }

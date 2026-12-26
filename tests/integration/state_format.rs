@@ -1075,6 +1075,27 @@ fn state_inspect_is_read_only_inside_and_outside_git() {
         "the same bytes decode to the same framing outside Git"
     );
 
+    // The human view of a named file depends on its bytes only, because Git
+    // passes a random temporary path when it shows a diff.
+    let second = outside.path().join("second.lock");
+    std::fs::write(&second, project.state()).unwrap();
+    let view = |path: &std::path::Path| {
+        stdout(&project.run(&["state", "inspect", "--file", path.to_str().unwrap()]))
+    };
+    assert_eq!(view(&copy), view(&second));
+    assert!(view(&copy).starts_with("Format          version 3\n"));
+    // Without a named file, the view still says which file it read.
+    let selected = stdout(&project.run(&["state", "inspect"]));
+    assert_eq!(
+        selected,
+        format!("State file      memoria.lock\n{}", view(&copy))
+    );
+    // JSON keeps the path that the caller gave.
+    assert_eq!(
+        get_str(&explicit, &["data", "path"]),
+        copy.to_str().unwrap()
+    );
+
     // A missing file is `state_missing`, not an invented artifact.
     let (code, missing) = project.json(&["state", "inspect", "--file", "no-such.lock"]);
     assert_eq!(code, 4, "{missing:?}");

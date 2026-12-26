@@ -424,7 +424,10 @@ fn run(cli: &Cli) -> Result<CommandOutput, AppError> {
                 Some(path) => usecases::state_inspect::run_file(&inspector, path)?,
                 None => usecases::state_inspect::run(&services)?,
             };
-            let (data, human) = (outcome.data.to_detail(), text::state_inspect(&outcome.data));
+            let (data, human) = (
+                outcome.data.to_detail(),
+                text::state_inspect(&outcome.data, file.as_deref()),
+            );
             Ok(output(outcome, data, human))
         }
         Command::Lint => {
@@ -1429,7 +1432,7 @@ fn main() -> ExitCode {
                             .into_bytes()
                     }
                     Format::Human => out_painter
-                        .paint(&text::state_inspect(&outcome.data))
+                        .paint(&text::state_inspect(&outcome.data, Some(path)))
                         .into_bytes(),
                 };
                 (0u8, payload)

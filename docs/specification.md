@@ -110,7 +110,7 @@ The graph shows the **documented project model**. It does not claim to discover 
 project/
 ├── memoria.toml              # Root configuration
 ├── memoria.lock              # Latest review records, generated
-├── .gitattributes            # Contains: /memoria.lock -text merge=memoria
+├── .gitattributes            # Contains: /memoria.lock -text diff=memoria merge=memoria
 ├── README.md                 # Project overview
 └── src/
     └── retrieval/

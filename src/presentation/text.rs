@@ -486,12 +486,17 @@ pub fn summary(report: &memoria_application::usecases::status::StatusSummary) ->
     out
 }
 
+/// `file` is the `--file` argument. The caller knows that path, and Git passes
+/// a random one for each side of a diff, so only the project view prints it.
 pub fn state_inspect(
     report: &memoria_application::usecases::state_inspect::InspectReport,
+    file: Option<&str>,
 ) -> String {
     let i = &report.inspected;
     let mut out = String::new();
-    let _ = writeln!(out, "State file      {}", i.path);
+    if file.is_none() {
+        let _ = writeln!(out, "State file      {}", i.path);
+    }
     let _ = writeln!(out, "Format          version {}", i.format_version);
     let _ = writeln!(out, "Codec           {}", i.codec);
     let _ = writeln!(out, "File bytes      {}", i.file_bytes);
