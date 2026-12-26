@@ -208,9 +208,18 @@ fn added_deleted_and_renamed_matches_keep_the_mapping_valid() {
         ]
     );
 
-    // A deleted match.
+    // A deleted match keeps the section whose pattern named it. A deleted
+    // file that an exclusion removes from the section has none.
     project.remove("src/auth/passkeys.rs");
-    assert_eq!(fallback_codes(&project, "README.md"), ["path_set_changed"]);
+    project.remove("src/auth/generated.rs");
+    let codes = fallback_codes(&project, "README.md");
+    assert!(
+        codes.iter().all(|code| code == "path_set_changed"),
+        "{codes:?}"
+    );
+    let value = review(&project, "README.md");
+    assert_eq!(related_sections(&value, "src/auth/passkeys.rs"), ["auth"]);
+    assert!(related_sections(&value, "src/auth/generated.rs").is_empty());
     project.ack_ok("README.md");
     project.commit_all("drop passkeys");
 

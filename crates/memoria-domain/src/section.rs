@@ -320,6 +320,17 @@ impl SectionFiles {
             .collect()
     }
 
+    /// Whether the rules map `path`: an include names it and no exclusion
+    /// does. It needs no scope, so it also answers for a file that is gone.
+    pub fn maps(&self, dir: &DirPath, path: &ProjectPath) -> bool {
+        let named = |exclude: bool| {
+            self.0
+                .iter()
+                .any(|rule| rule.exclude == exclude && rule.matches(dir, path))
+        };
+        named(false) && !named(true)
+    }
+
     /// Expand the rules over a document's scope. The union of all includes
     /// minus the union of all exclusions, so authored order never matters.
     /// `Err` lists the literal include tokens that name no source in `scope`.

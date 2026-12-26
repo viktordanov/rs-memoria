@@ -951,9 +951,14 @@ fn source_relationship(
         return Relationship::of_kind(kind);
     };
     let mapped: Vec<String> = if kind == RelationshipKind::ScopeSource {
+        // By rule and not by current expansion: a pattern keeps describing a
+        // file that was just deleted, and that section is the likely place
+        // of a sentence that is now false.
+        let dir = document.directory();
         let mut ids: Vec<String> = sections
-            .sections_for(path)
+            .sections()
             .iter()
+            .filter(|section| section.files.maps(&dir, path))
             .map(|section| section.id.as_str().to_string())
             .collect();
         ids.sort();
