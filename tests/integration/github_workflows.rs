@@ -152,7 +152,25 @@ fn a_failed_check_writes_the_review_queue_to_the_job_summary() {
     assert!(text.starts_with("### `memoria check` failed\n"), "{text}");
     assert!(text.contains("README.md"), "{text}");
     assert!(text.contains("memoria review "), "the next command: {text}");
-    assert_eq!(text.matches("```").count(), 2, "{text}");
+    // A request can hold any text, and a pull request can carry one. Every
+    // line of the output stays inside the code block.
+    assert_eq!(
+        project
+            .json(&[
+                "invalidate",
+                "all",
+                "--reason",
+                "The policy changed today\n```\n# Injected heading\n![x](https://example.invalid/p.png)",
+            ])
+            .0,
+        0
+    );
+    let text = run_step(&project);
+    let (_, block) = text.split_once("records a review.\n\n").expect("the block");
+    assert!(block.contains("README.md"), "{block}");
+    for line in block.lines() {
+        assert!(line.is_empty() || line.starts_with("    "), "{line:?}");
+    }
 
     // A broken marker stops the review too. The summary names it.
     project.append("README.md", "\n<!-- memoria:export id=\"open\" -->\n");

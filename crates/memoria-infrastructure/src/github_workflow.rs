@@ -105,7 +105,8 @@ fn version_input(version: &str) -> String {
 ///
 /// A person who opens a red job sees the documents and the next command
 /// without the log. `memoria review` also prints a structural error, so
-/// its own failure must not hide the text.
+/// its own failure must not hide the text. The output is an indented code
+/// block, because a review request can hold any text, also a code fence.
 const CHECK_SUMMARY: &str = r#"        id: check
       - name: Show what needs a review
         if: failure() && steps.check.outcome == 'failure'
@@ -115,9 +116,7 @@ const CHECK_SUMMARY: &str = r#"        id: check
             echo
             echo 'Run `memoria review` locally, follow it, and commit `memoria.lock` with your change. CI never records a review.'
             echo
-            echo '```text'
-            memoria review 2>&1 || true
-            echo '```'
+            memoria review 2>&1 | tr '\r' '\n' | sed 's/^/    /' || true
           } >> "$GITHUB_STEP_SUMMARY"
 "#;
 

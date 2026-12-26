@@ -85,9 +85,7 @@ jobs:
             echo
             echo 'Run `memoria review` locally, follow it, and commit `memoria.lock` with your change. CI never records a review.'
             echo
-            echo '```text'
-            memoria review 2>&1 || true
-            echo '```'
+            memoria review 2>&1 | tr '\r' '\n' | sed 's/^/    /' || true
           } >> "$GITHUB_STEP_SUMMARY"
 ```
 
