@@ -61,6 +61,20 @@ pub fn state_diff(report: &memoria_application::usecases::state_diff::StateDiffR
     out
 }
 
+pub fn state_merge(
+    report: &memoria_application::usecases::state_merge::StateMergeReport,
+) -> String {
+    let mut out = format!(
+        "memoria.lock merged. Reviews changed on one side: {}, on both sides: {}.\n",
+        report.one_side.len(),
+        report.both_sides.len()
+    );
+    out.push_str(
+        "After the merge, run `memoria check` to find the documents that need a review.\n",
+    );
+    out
+}
+
 pub fn explain(report: &memoria_application::usecases::explain::ExplainReport) -> String {
     let mut out = format!(
         "Freshness: {} ({})\n",

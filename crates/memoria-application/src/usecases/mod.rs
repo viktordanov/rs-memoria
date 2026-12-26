@@ -22,6 +22,7 @@ pub mod requirements;
 pub mod save_artifact;
 pub mod state_diff;
 pub mod state_inspect;
+pub mod state_merge;
 pub mod status;
 mod untracked;
 

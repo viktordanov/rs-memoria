@@ -45,7 +45,7 @@ Commands:
   init          Validate root setup inputs, or create missing configuration and state with --apply
   status        Show coverage, input size, and review state
   guidance      Show the guidance for one document, or list documents whose guidance changed since review
-  state         Inspect or compare committed state without changing it
+  state         Inspect, compare, or merge committed state
   lint          Check structure, configuration, markers, and link hints
   review        Show the ordered review plan, or the review requirements for one document
   render        Refresh declared import blocks only
@@ -201,6 +201,7 @@ These other command paths resolve before project discovery:
 4. `memoria completions` generates a shell script.
 5. `memoria state diff` compares two explicit lock snapshots.
 6. `memoria onboard` with a topic prints a static guide, and the hub prints its static view outside Git.
+7. `memoria state merge-driver` merges three lock versions while Git runs a merge. Its human output goes to stderr, because Git owns stdout then.
 
 An ordinary command runs no agent client program.
 Only a hook installation measures the version of the client that the target selects.

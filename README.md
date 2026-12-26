@@ -523,7 +523,7 @@ Commands:
   init          Validate root setup inputs, or create missing configuration and state with --apply
   status        Show coverage, input size, and review state
   guidance      Show the guidance for one document, or list documents whose guidance changed since review
-  state         Inspect or compare committed state without changing it
+  state         Inspect, compare, or merge committed state
   lint          Check structure, configuration, markers, and link hints
   review        Show the ordered review plan, or the review requirements for one document
   render        Refresh declared import blocks only

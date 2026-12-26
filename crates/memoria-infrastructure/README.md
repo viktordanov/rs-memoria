@@ -116,7 +116,7 @@ So reviewers who acknowledge at the same moment take turns instead of failing.
 The executable sets the budget from `MEMORIA_LOCK_WAIT_MS`, 10 seconds by default.
 Without a budget, the coordinator reports a busy lock at once.
 
-Source evidence: [state.rs:326](src/state.rs#L326), [fs.rs:202](src/fs.rs#L202), [fs.rs:337](src/fs.rs#L337), and [fs.rs:624](src/fs.rs#L624).
+Source evidence: [state.rs:328](src/state.rs#L328), [fs.rs:202](src/fs.rs#L202), [fs.rs:337](src/fs.rs#L337), and [fs.rs:624](src/fs.rs#L624).
 
 ## Formats and artifact limits
 
@@ -132,6 +132,7 @@ another document can copy.
 | `JsonPacketCodec` | It encodes and decodes both review artifacts under hard limits. |
 | `LockStateStore` | It reads and writes the binary `memoria.lock` file. |
 | `LockStateInspector` | It decodes a state file for read-only inspection. |
+| `LockMergeFiles` | It decodes the state files that Git gives to a merge driver and replaces one of them atomically. |
 | `GixRepositoryIgnore` | It matches repository ignore rules without host settings. |
 | `FsHookStore` | It installs and removes one owned native `Stop` hook. |
 | `FsWorkflowStore` | It renders, records, and removes one managed GitHub workflow. |

@@ -430,6 +430,17 @@ pub trait StateInspector {
     fn inspect_file(&self, path: &str) -> Result<InspectedState, StateFailure>;
 }
 
+/// The state files that Git hands to a merge driver. Paths resolve against
+/// the invocation directory, and no project is selected.
+pub trait MergeFiles {
+    /// Decode one version. `None` is an empty file: Git writes one for the
+    /// ancestor when the two branches have no common version.
+    fn read(&self, path: &str) -> Result<Option<ReviewState>, StateFailure>;
+    /// Replace one version atomically with the canonical encoding of `state`.
+    /// Every failure before the replacement leaves the file unchanged.
+    fn replace(&self, path: &str, state: &ReviewState) -> Result<(), StateFailure>;
+}
+
 pub trait Clock {
     fn now(&self) -> Timestamp;
 }

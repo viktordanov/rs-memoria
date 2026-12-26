@@ -94,7 +94,7 @@ pub enum Command {
         #[arg(long, conflicts_with = "document")]
         changed: bool,
     },
-    /// Inspect or compare committed state without changing it.
+    /// Inspect, compare, or merge committed state.
     State {
         #[command(subcommand)]
         command: StateCommand,
@@ -291,6 +291,15 @@ pub enum StateCommand {
         #[arg(long, value_name = "PATH")]
         file: Option<String>,
     },
+    /// Merge three lock versions for Git and write the result to OURS. Git runs this command.
+    MergeDriver {
+        /// The common ancestor (`%O`). An empty file means there is none.
+        base: String,
+        /// This branch's version (`%A`). Replaced only after a complete merge.
+        ours: String,
+        /// The other branch's version (`%B`).
+        theirs: String,
+    },
 }
 
 #[derive(Debug, Args)]
@@ -479,6 +488,9 @@ impl Command {
             Command::State {
                 command: StateCommand::Inspect { .. },
             } => "state inspect",
+            Command::State {
+                command: StateCommand::MergeDriver { .. },
+            } => "state merge-driver",
             Command::Agent { command } => match command {
                 AgentCommand::Install(_) => "agent install",
                 AgentCommand::Status(_) => "agent status",

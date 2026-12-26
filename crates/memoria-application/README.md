@@ -196,6 +196,8 @@ The shared evidence helper `explain::change_evidence` compares Git bytes with th
 The review view uses the same helper, so `review` and `explain` show the same hunk for the same change.
 Full exports retain their existing evidence contract through that helper.
 `state_diff` compares explicit snapshots through `StateInspector` and matches logical records by identity.
+`state_merge` serves as a Git merge driver. It reads and replaces only the files that Git names, through `MergeFiles`, and it builds no snapshot, because the worktree is incomplete during a merge.
+Every refusal uses exit class 1 and leaves the files unchanged, so Git reports an ordinary conflict.
 Neither command writes source contents or hunks into lock state.
 
 `guidance` reports a configuration error for a document that exists.

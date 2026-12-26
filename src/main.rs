@@ -16,7 +16,7 @@ use memoria_infrastructure::config::TomlConfigurationReader;
 use memoria_infrastructure::{
     AtomicFileWriter, CommandClientProbe, EnvAgentLocations, FsArtifactStore, FsHookStore,
     FsPacketInput, FsProjectFiles, FsSkillStore, FsWorkflowStore, GitCli, GixRepositoryIgnore,
-    JsonPacketCodec, LockFileCoordinator, LockStateInspector, LockStateStore,
+    JsonPacketCodec, LockFileCoordinator, LockMergeFiles, LockStateInspector, LockStateStore,
     PulldownMarkdownCodec, SelfStatusProcess, SystemClock, Xxh3Hasher,
 };
 use presentation::cli::{
@@ -349,7 +349,7 @@ fn run(cli: &Cli) -> Result<CommandOutput, AppError> {
     match &cli.command {
         Command::Completions { .. }
         | Command::State {
-            command: StateCommand::Diff { .. },
+            command: StateCommand::Diff { .. } | StateCommand::MergeDriver { .. },
         } => unreachable!("early dispatch"),
         Command::Packet { .. } => unreachable!("early dispatch"),
         Command::Onboard { .. } => {
@@ -1099,6 +1099,48 @@ fn command_words(args: &[String]) -> Vec<String> {
     words
 }
 
+/// Merge three lock versions for Git.
+///
+/// Human text goes to stderr. Git lets a driver inherit its stdout, and
+/// `git merge-tree` prints the result tree there.
+fn run_merge_driver(cli: &Cli, base: &str, ours: &str, theirs: &str) -> ExitCode {
+    let files = LockMergeFiles::new(invocation_dir());
+    let result = usecases::state_merge::run_files(&files, base, ours, theirs);
+    let (_, painter) = painters(cli);
+    let code = result.as_ref().err().map_or(0, |e| e.class.code() as u8);
+    match cli.format {
+        Format::Json => {
+            let envelope = match &result {
+                Ok(outcome) => json::envelope(
+                    "state merge-driver",
+                    true,
+                    &outcome.data.to_detail(),
+                    &outcome.diagnostics,
+                ),
+                Err(error) => {
+                    json::envelope("state merge-driver", false, &error.data, &error.diagnostics)
+                }
+            };
+            let mut stdout = std::io::stdout().lock();
+            if deliver(&mut stdout, envelope.as_bytes()).is_err() {
+                // The merge itself is already complete or refused.
+                eprintln!("memoria: io_error: cannot write the response to stdout");
+            }
+        }
+        Format::Human => {
+            let human = match &result {
+                Ok(outcome) => text::state_merge(&outcome.data),
+                Err(error) => presentation::human::render_diagnostics(
+                    &error.diagnostics,
+                    presentation::human::HumanOptions::stderr(),
+                ),
+            };
+            eprint!("{}", painter.paint(&human));
+        }
+    }
+    ExitCode::from(code)
+}
+
 /// Write the final response. Any stdout failure, including a closed pipe, is
 /// an I/O failure: the caller did not receive the response.
 fn deliver(stdout: &mut std::io::StdoutLock<'_>, bytes: &[u8]) -> Result<(), std::io::Error> {
@@ -1361,6 +1403,14 @@ fn main() -> ExitCode {
         && let Some(args) = global_agent_args(command)
     {
         return run_global_agent(&cli, args);
+    }
+    // Git runs the merge driver in the middle of a merge, when the project
+    // files can be incomplete, so nothing else is read.
+    if let Command::State {
+        command: StateCommand::MergeDriver { base, ours, theirs },
+    } = &cli.command
+    {
+        return run_merge_driver(&cli, base, ours, theirs);
     }
     // An explicit state file is inspected before project discovery: that
     // mode works outside Git and needs neither configuration nor a scan.

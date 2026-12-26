@@ -120,6 +120,7 @@ The tests describe specific cases, not a proof of all possible filesystem behavi
 The parallel cases start real Memoria processes at the same time.
 Each reviewer captures its artifact before anyone acknowledges, as parallel reviewers do.
 The worktree cases capture in a linked worktree and acknowledge in the main checkout after a merge.
+The merge-driver cases acknowledge in two linked worktrees, then run a real `git merge` or `git rebase` with the built executable.
 
 Some cases rebuild an interrupted state instead of stopping a real process.
 They write the exact transaction record that each durable boundary leaves, then invoke the public command.

@@ -8,6 +8,7 @@ use common::*;
 
 use std::path::{Path, PathBuf};
 
+use memoria_infrastructure::json::Json;
 use memoria_infrastructure::lock_codec;
 
 fn fixture(name: &str) -> PathBuf {
@@ -559,6 +560,115 @@ fn state_binary_merge_requires_an_intact_baseline() {
         .state;
     assert_ne!(left_state, right_state, "the branches differ");
     assert_ne!(left_state, base_state);
+}
+
+/// Run the merge driver on three files in an empty directory outside Git.
+/// Returns the exit status, the JSON envelope, and the final OURS bytes.
+fn merge_driver(base: &[u8], ours: &[u8], theirs: &[u8]) -> (i32, Json, Vec<u8>) {
+    let dir = tempfile::tempdir().unwrap();
+    let files = [("base", base), ("ours", ours), ("theirs", theirs)];
+    for (name, bytes) in files {
+        std::fs::write(dir.path().join(name), bytes).unwrap();
+    }
+    let output = std::process::Command::new(memoria_bin())
+        .current_dir(dir.path())
+        .args(["state", "merge-driver", "base", "ours", "theirs"])
+        .args(["--format", "json"])
+        .output()
+        .unwrap();
+    // The other inputs never change, and no temporary file stays behind.
+    assert_eq!(std::fs::read(dir.path().join("base")).unwrap(), base);
+    assert_eq!(std::fs::read(dir.path().join("theirs")).unwrap(), theirs);
+    assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 3);
+    (
+        output.status.code().unwrap(),
+        parse_json(&output.stdout),
+        std::fs::read(dir.path().join("ours")).unwrap(),
+    )
+}
+
+#[test]
+fn state_merge_driver_writes_one_ordinary_format_3_lock() {
+    let decode = |name: &str| lock_codec::decode(&frozen(name)).unwrap().state;
+    let expected = memoria_domain::ReviewState::merge(
+        &decode("merge-base.lock"),
+        &decode("merge-left.lock"),
+        &decode("merge-right.lock"),
+    )
+    .unwrap();
+    let expected = lock_codec::encode(&expected.state).unwrap();
+    // Format 2 inputs merge too, and the result is always format 3.
+    for format in [2, 3] {
+        let bytes = |name: &str| {
+            let path = if format == 2 {
+                fixture(name)
+            } else {
+                fixture_v3(name)
+            };
+            std::fs::read(path).unwrap()
+        };
+        let (base, left, right) = (
+            bytes("merge-base.lock"),
+            bytes("merge-left.lock"),
+            bytes("merge-right.lock"),
+        );
+        for (ours, theirs) in [(&left, &right), (&right, &left)] {
+            let (code, value, merged) = merge_driver(&base, ours, theirs);
+            assert_eq!(code, 0, "{value:?}");
+            assert_eq!(get_str(&value, &["command"]), "state merge-driver");
+            assert_eq!(get_str(&value, &["data", "kind"]), "state_merge");
+            let decoded = lock_codec::decode(&merged).unwrap();
+            assert_eq!(decoded.format_version, lock_codec::FORMAT_VERSION);
+            if format == 2 {
+                assert_eq!(merged, expected);
+            }
+        }
+    }
+}
+
+#[test]
+fn state_merge_driver_accepts_a_missing_ancestor() {
+    // Git passes an empty file when both branches added the lock.
+    let project = Project::empty_repo();
+    project.baseline();
+    let ours = project.state();
+    let empty = std::fs::read(fixture_v3("empty.lock")).unwrap();
+    let (code, value, merged) = merge_driver(b"", &empty, &ours);
+    assert_eq!(code, 0, "{value:?}");
+    assert_eq!(
+        lock_codec::decode(&merged).unwrap().state.reviews,
+        project.decoded_state().reviews
+    );
+}
+
+#[test]
+fn state_merge_driver_leaves_ours_untouched_when_it_cannot_read_a_version() {
+    let good = std::fs::read(fixture_v3("merge-left.lock")).unwrap();
+    let mut damaged = good.clone();
+    *damaged.last_mut().unwrap() ^= 1;
+    let mut future = good.clone();
+    future[4] = lock_codec::FORMAT_VERSION + 1;
+    let mut codec = good.clone();
+    codec[5] = 9;
+    for (bad, expected) in [
+        (damaged, "state_corrupt"),
+        (good[..good.len() / 2].to_vec(), "state_corrupt"),
+        (b"<<<<<<< ours\n".to_vec(), "state_corrupt"),
+        (future, "state_unsupported_schema"),
+        (codec, "state_unsupported_codec"),
+    ] {
+        for position in 0..3 {
+            let mut files = [good.as_slice(), &good, &good];
+            files[position] = &bad;
+            let (code, value, after) = merge_driver(files[0], files[1], files[2]);
+            assert_eq!(code, 1, "{expected} at {position}: {value:?}");
+            assert_eq!(diagnostic_codes(&value), [expected], "at {position}");
+            assert_eq!(after, files[1], "{expected} at {position}");
+        }
+    }
+    // Only the ancestor can be empty.
+    assert_eq!(merge_driver(&good, b"", &good).0, 1);
+    assert_eq!(merge_driver(&good, &good, b"").0, 1);
 }
 
 #[test]

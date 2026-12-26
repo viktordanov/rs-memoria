@@ -36,4 +36,4 @@ pub use markdown::PulldownMarkdownCodec;
 pub use packet::{FsPacketInput, JsonPacketCodec};
 pub use repository_ignore::GixRepositoryIgnore;
 pub use skill::FsSkillStore;
-pub use state::{LockStateInspector, LockStateStore};
+pub use state::{LockMergeFiles, LockStateInspector, LockStateStore};

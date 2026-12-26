@@ -207,6 +207,20 @@ narrows the validated state.
 
 Source evidence: [schedule.rs](src/schedule.rs) and [review.rs](src/review.rs).
 
+## A merge selects complete reviews
+
+`ReviewState::merge` combines two states that share an ancestor, because each Git branch records its own reviews.
+It selects one complete record for each document and never joins two records.
+A record that changed on one side stays. If both sides changed it, the later review stays.
+
+An invalidation follows the selected record: it stays pending unless the reviewer of that record cleared it.
+For the same reason, a side that answered a request which the other side never saw supplies the record, even if its review is older.
+The merge refuses an invalidation id that can name two different requests.
+The result does not depend on the order of the sides, because a Git rebase exchanges them.
+A merged state is not a statement about freshness. A selected record must still match the merged files.
+
+Source evidence: [merge.rs](src/merge.rs).
+
 ## Boundaries and errors
 
 The domain contains validated identities, algorithms, and state transitions.
@@ -223,6 +237,7 @@ The application maps these errors to diagnostics and exit classes.
 | `section` | Advisory mapping identities, `files` token grammar and expansion, guide path grammar, guide bounds, and mapping identity |
 | `guidance` | The guidance digest value type, its entry kinds (`inline`, `file`, `section`), and the sections that name a guide |
 | `review` | Review records and invalidation transitions |
+| `merge` | The three-way merge of two review states |
 
 The [crate manifest](Cargo.toml) declares one runtime dependency, `glob`. It has no dependencies of its own and performs no I/O, so the crate stays a pure model.
 The [crate exports](src/lib.rs) identify the implemented modules.

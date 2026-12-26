@@ -17,6 +17,7 @@ pub mod glob;
 pub mod graph;
 pub mod guidance;
 pub mod manifest;
+pub mod merge;
 pub mod path;
 pub mod policy;
 pub mod review;
@@ -34,6 +35,7 @@ pub use guidance::{GuidanceDigest, GuidanceEntry, GuidanceKind, GuidanceSection}
 pub use manifest::{
     FileInput, Hash64, ImportInput, InputChange, InputManifest, InvalidHash, ManifestDiff,
 };
+pub use merge::{MergeError, StateMerge};
 pub use path::{DirPath, DocumentId, DocumentKind, PathError, ProjectPath};
 pub use policy::{EffectivePolicy, GitRuleScope, PolicyRuleScope};
 pub use review::{

@@ -10,7 +10,8 @@ use std::path::{Path, PathBuf};
 
 use memoria_application::packet::{manifest_detail, review_record_detail};
 use memoria_application::ports::{
-    AdapterError, FileKind, InspectedState, LoadedState, StateFailure, StateInspector, StateStore,
+    AdapterError, FileKind, InspectedState, LoadedState, MergeFiles, StateFailure, StateInspector,
+    StateStore,
 };
 use memoria_domain::{
     CoverageEvidence, DirPath, DocumentId, ExportId, FileInput, GitContext, GuidanceDigest, Hash64,
@@ -19,7 +20,8 @@ use memoria_domain::{
 };
 
 use crate::fs::{
-    FaultHook, NO_FAULTS, check_state_dir, durable_replace_with, kind_of, read_regular,
+    FaultHook, NO_FAULTS, check_state_dir, durable_replace, durable_replace_with, kind_of,
+    read_regular,
 };
 use crate::json::{Json, JsonError, ObjectReader, expect_string, expect_u64, from_detail};
 use crate::lock_codec::{self, LockError, MAX_FILE_BYTES, codec_name};
@@ -460,5 +462,50 @@ impl StateInspector for LockStateInspector {
         // An explicit file needs no worktree, configuration, or scan. It is
         // still refused when it is a symlink or another special file.
         self.inspect_path(&path, raw.to_string())
+    }
+}
+
+/// The three state files of one Git merge-driver call.
+pub struct LockMergeFiles {
+    invocation_dir: PathBuf,
+}
+
+impl LockMergeFiles {
+    pub fn new(invocation_dir: PathBuf) -> LockMergeFiles {
+        LockMergeFiles { invocation_dir }
+    }
+}
+
+impl MergeFiles for LockMergeFiles {
+    fn read(&self, raw: &str) -> Result<Option<ReviewState>, StateFailure> {
+        let path = self.invocation_dir.join(raw);
+        if !require_regular(&path)? {
+            return Err(StateFailure::Missing(format!("{raw} does not exist")));
+        }
+        let bytes = read_bounded(&path)?;
+        if bytes.is_empty() {
+            return Ok(None);
+        }
+        let decoded = lock_codec::decode(&bytes).map_err(|e| lock_failure(e, Path::new(raw)))?;
+        Ok(Some(decoded.state))
+    }
+
+    fn replace(&self, raw: &str, state: &ReviewState) -> Result<(), StateFailure> {
+        let path = self.invocation_dir.join(raw);
+        // The encoder decodes its own output, so a state that the next load
+        // would reject fails here, before the replacement.
+        let bytes = lock_codec::encode(state).map_err(|e| lock_failure(e, Path::new(raw)))?;
+        let mode = {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::metadata(&path)
+                .ok()
+                .map(|m| m.permissions().mode())
+        };
+        match durable_replace(&path, &bytes, mode) {
+            // The rename is done, so the merge is complete. Git reads this
+            // temporary file at once, and durability has no meaning for it.
+            Err(err) if err.operation == "sync_dir" => Ok(()),
+            other => other.map_err(StateFailure::Io),
+        }
     }
 }

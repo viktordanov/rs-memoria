@@ -577,3 +577,151 @@ fn a_worktree_artifact_is_refused_when_the_integration_differs() {
         (0, vec![])
     );
 }
+
+/// `disjoint(2)` with the documented merge-driver setup. Two README.md files
+/// own a folder each, and the root README covers every file at the root.
+fn with_merge_driver() -> Project {
+    let (project, _) = disjoint(2);
+    project.write(".gitattributes", "/memoria.lock -text merge=memoria\n");
+    // The root README covers the new file, as the guide says.
+    assert_eq!(project.pending(), ["README.md"]);
+    project.ack_ok("README.md");
+    project.commit_all("merge driver");
+    let driver = format!("'{}' state merge-driver %O %A %B", memoria_bin());
+    project.git(&["config", "merge.memoria.driver", &driver]);
+    project
+}
+
+/// Add a source in a worktree, review the documents there, and commit both.
+fn review_on_branch(project: &Project, cwd: &Path, source: &str, documents: &[&str]) {
+    let path = cwd.join(source);
+    std::fs::write(path, format!("// {source}\n")).unwrap();
+    for document in documents {
+        let packet = capture(project, cwd, document);
+        assert_eq!(ack_in(project, cwd, document, &packet), (0, vec![]));
+    }
+    project.git_in(cwd, &["add", "-A"]);
+    project.git_in(cwd, &["commit", "-qm", source]);
+}
+
+/// Run a Git command that may fail, and return its status and output.
+fn try_git(project: &Project, cwd: &Path, args: &[&str]) -> Output {
+    let mut command = project.isolated_command("git");
+    command.arg("-C").arg(cwd).args(args).output().unwrap()
+}
+
+fn unmerged(project: &Project) -> String {
+    stdout(&project.git(&["diff", "--name-only", "--diff-filter=U"]))
+}
+
+/// Two worktrees. Each one reviews its own folder and the shared root README.
+fn two_reviewed_branches(project: &Project) -> Vec<(tempfile::TempDir, PathBuf)> {
+    let one = worktree(project, "one");
+    let two = worktree(project, "two");
+    review_on_branch(project, &one.1, "d01/new.rs", &["d01/README.md"]);
+    review_on_branch(project, &one.1, "one.rs", &["README.md"]);
+    review_on_branch(project, &two.1, "d02/new.rs", &["d02/README.md"]);
+    review_on_branch(project, &two.1, "two.rs", &["README.md"]);
+    vec![one, two]
+}
+
+#[test]
+fn reviews_from_two_worktrees_merge_and_only_new_combinations_stay_pending() {
+    let project = with_merge_driver();
+    let _keep = two_reviewed_branches(&project);
+    project.git(&["merge", "-q", "--ff-only", "one"]);
+
+    // Without the driver, Git stops on the lock alone.
+    let driver = stdout(&project.git(&["config", "merge.memoria.driver"]));
+    project.git(&["config", "--unset", "merge.memoria.driver"]);
+    let stopped = try_git(&project, &project.root, &["merge", "--no-edit", "two"]);
+    assert_ne!(stopped.status.code(), Some(0));
+    assert_eq!(unmerged(&project), "memoria.lock\n");
+    project.git(&["merge", "--abort"]);
+
+    project.git(&["config", "merge.memoria.driver", driver.trim_end()]);
+    let merged = try_git(&project, &project.root, &["merge", "--no-edit", "two"]);
+    assert_eq!(merged.status.code(), Some(0), "{merged:?}");
+    // Each folder keeps the review from its branch. Nobody reviewed the root
+    // README with both new files, so `check` still fails on it.
+    assert_eq!(project.pending(), ["README.md"]);
+    assert_eq!(project.json(&["check"]).0, 1);
+    project.ack_ok("README.md");
+    assert_eq!(project.json(&["check"]).0, 0);
+}
+
+#[test]
+fn a_rebase_keeps_the_same_reviews_as_a_merge() {
+    let project = with_merge_driver();
+    let worktrees = two_reviewed_branches(&project);
+    project.git(&["merge", "-q", "--ff-only", "one"]);
+    let rebased = try_git(&project, &worktrees[1].1, &["rebase", "-q", "one"]);
+    assert_eq!(rebased.status.code(), Some(0), "{rebased:?}");
+    project.git(&["merge", "-q", "--ff-only", "two"]);
+    assert_eq!(project.pending(), ["README.md"]);
+}
+
+#[test]
+fn a_merge_keeps_a_request_that_one_branch_raised() {
+    let project = with_merge_driver();
+    let (_keep, one) = worktree(&project, "one");
+    review_on_branch(&project, &one, "d01/new.rs", &["d01/README.md"]);
+    let raised = project.json(&[
+        "invalidate",
+        "doc:d01/README.md",
+        "--reason",
+        "The retry policy changed for every folder",
+    ]);
+    assert_eq!(raised.0, 0);
+    project.commit_all("request");
+    let merged = try_git(&project, &project.root, &["merge", "--no-edit", "one"]);
+    assert_eq!(merged.status.code(), Some(0), "{merged:?}");
+    // The branch reviewed the merged files, but it never saw the request.
+    assert_eq!(project.pending(), ["d01/README.md"]);
+    assert_eq!(project.json(&["check"]).0, 1);
+}
+
+#[test]
+fn two_requests_with_one_id_leave_the_ordinary_conflict() {
+    let project = with_merge_driver();
+    let (_keep, one) = worktree(&project, "one");
+    let request = |cwd: &Path, scope: &str, reason: &str| {
+        let output = project.run_in(cwd, &["invalidate", scope, "--reason", reason]);
+        assert_eq!(output.status.code(), Some(0), "{output:?}");
+        project.git_in(cwd, &["commit", "-qam", reason]);
+    };
+    request(&one, "doc:d01/README.md", "The retry policy changed");
+    request(
+        &project.root,
+        "doc:d02/README.md",
+        "The size limits changed",
+    );
+    let ours = project.state();
+    let stopped = try_git(&project, &project.root, &["merge", "--no-edit", "one"]);
+    assert_eq!(stopped.status.code(), Some(1), "{stopped:?}");
+    assert!(
+        stderr(&stopped).contains("state_merge_refused"),
+        "{stopped:?}"
+    );
+    assert_eq!(unmerged(&project), "memoria.lock\n");
+    assert_eq!(project.state(), ours);
+}
+
+#[test]
+fn the_merge_driver_keeps_git_output_clean() {
+    let project = with_merge_driver();
+    let _keep = two_reviewed_branches(&project);
+    let output = try_git(
+        &project,
+        &project.root,
+        &["merge-tree", "--write-tree", "one", "two"],
+    );
+    assert_eq!(output.status.code(), Some(0), "{output:?}");
+    // The result tree is the only line on stdout.
+    let text = stdout(&output);
+    let tree = text.trim_end();
+    assert!(
+        tree.len() == 40 && tree.bytes().all(|b| b.is_ascii_hexdigit()),
+        "{text}"
+    );
+}
