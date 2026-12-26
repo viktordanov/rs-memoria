@@ -283,9 +283,15 @@ else
     fail "host-rules-rewrite-no-state" "memoria.lock changed"
 fi
 
-# A repository rule is real policy.
+# A repository rule counts by the sources it selects: one that selects the
+# same files keeps every review, and one that drops a source reopens it. Git
+# never ignores a tracked file, so the dropped source is an untracked one.
+printf '// local\n' > src/local.rs
+acknowledge_all
 printf 'generated/**\n' >> .gitignore
-expect_exit "repository-rule-changes-policy" 1 mem check
+expect_exit "repository-rule-same-sources-keeps-check-clean" 0 mem check
+printf 'src/local.rs\n' >> .gitignore
+expect_exit "repository-rule-drops-a-source" 1 mem check
 git checkout -- .gitignore 2>/dev/null || printf '' > .gitignore
 rm -f .gitignore
 expect_exit "repository-rule-restored" 0 mem check
