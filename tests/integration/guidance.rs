@@ -134,6 +134,46 @@ fn init_preview_lists_each_document_with_the_files_it_covers() {
     );
 }
 
+/// `init` proposes; the author decides. The patterns stay a comment in the
+/// generated file until somebody removes the `#`, and then they work.
+#[test]
+fn init_proposes_exclusions_and_agent_instructions_without_applying_them() {
+    let project = Project::empty_repo();
+    project.write("README.md", "# Shop\n");
+    project.write("CHANGELOG.md", "# Changes\n");
+    project.write("docs/flow.png", "image\n");
+    let block = "\n  Review the documents your change makes pending as part of that change, before you push or hand over.\n  Leave documents that were already pending, and say so.\n";
+    for arguments in [vec!["init"], vec!["init", "--apply"]] {
+        let text = stdout(&project.run(&arguments));
+        assert!(text.contains(block), "{arguments:?}: {text}");
+        assert!(
+            text.contains("\n  **/CHANGELOG.md  **/*.png  **/*.gif\n"),
+            "{arguments:?}: {text}"
+        );
+    }
+    assert!(!project.exists("AGENTS.md"), "init writes no instructions");
+    let covered = |path: &str| project.covered_by(path);
+    assert_eq!(covered("CHANGELOG.md"), "README.md");
+    assert_eq!(covered("docs/flow.png"), "README.md");
+
+    let config = project.read_string("memoria.toml");
+    project.write(
+        "memoria.toml",
+        config
+            .replace("\nignore = []\n", "\n")
+            .replace("\n# ignore = [", "\nignore = ["),
+    );
+    for path in ["CHANGELOG.md", "docs/flow.png"] {
+        let (code, value) = project.json(&["status", "--explain", path]);
+        assert_eq!(code, 0, "{value:?}");
+        assert_eq!(
+            get_str(&value, &["data", "explanation", "outcome"]),
+            "excluded",
+            "{path}"
+        );
+    }
+}
+
 /// A project that Memoria cannot list still gets the rest of the preview.
 #[test]
 fn init_preview_warns_when_git_cannot_list_the_files() {

@@ -49,6 +49,10 @@ pub struct InitReport {
     pub documents: Option<Vec<TrackedDocument>>,
     pub strategy: Vec<String>,
     pub examples: Vec<StrategyExample>,
+    /// Patterns to consider for `ignore`. A proposal, never an active rule.
+    pub ignore_candidates: Vec<String>,
+    /// Lines for the project's own agent instructions.
+    pub agent_instructions: Vec<String>,
     pub next_command: String,
 }
 
@@ -97,10 +101,30 @@ impl InitReport {
                         .build()
                 })),
             )
+            .with(
+                "ignore_candidates",
+                Detail::texts(self.ignore_candidates.clone()),
+            )
+            .with(
+                "agent_instructions",
+                Detail::texts(self.agent_instructions.clone()),
+            )
             .text("next_command", self.next_command.clone())
             .build()
     }
 }
+
+/// Files that often change while every explanation stays right. Whether a
+/// document explains them is the author's knowledge, so `init` only names
+/// the patterns, here and as a comment in the generated configuration.
+pub const IGNORE_CANDIDATES: &[&str] = &["**/CHANGELOG.md", "**/*.png", "**/*.gif"];
+
+/// What an agent has to know when it does not have the skill: which reviews
+/// belong to its change, and which do not.
+pub const AGENT_INSTRUCTIONS: &[&str] = &[
+    "Review the documents your change makes pending as part of that change, before you push or hand over.",
+    "Leave documents that were already pending, and say so.",
+];
 
 /// What Memoria does and does not decide. Shown by both the preview and the
 /// apply response.
@@ -166,6 +190,8 @@ pub fn run(services: &Services<'_>, apply: bool) -> Result<Outcome<InitReport>, 
         documents: None,
         strategy: STRATEGY.iter().map(|s| s.to_string()).collect(),
         examples: EXAMPLES.to_vec(),
+        ignore_candidates: IGNORE_CANDIDATES.iter().map(|s| s.to_string()).collect(),
+        agent_instructions: AGENT_INSTRUCTIONS.iter().map(|s| s.to_string()).collect(),
         next_command: "memoria review".to_string(),
     };
 
@@ -330,4 +356,20 @@ pub fn run(services: &Services<'_>, apply: bool) -> Result<Outcome<InitReport>, 
         return Err(AppError::many(ExitClass::Io, failures).with_data(report.to_detail()));
     }
     Ok(Outcome::new(report, vec![]))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{IGNORE_CANDIDATES, ROOT_CONFIG_TEMPLATE};
+
+    /// The generated file proposes the same patterns, and only in a comment.
+    #[test]
+    fn the_template_proposes_the_candidates_without_a_rule() {
+        let list = IGNORE_CANDIDATES
+            .iter()
+            .map(|pattern| format!("{pattern:?}"))
+            .collect::<Vec<_>>()
+            .join(", ");
+        assert!(ROOT_CONFIG_TEMPLATE.contains(&format!("\n# ignore = [{list}]\nignore = []\n")));
+    }
 }

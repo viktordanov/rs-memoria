@@ -246,6 +246,18 @@ pub fn init(report: &InitReport) -> String {
     }
     let _ = writeln!(
         out,
+        "\nTo consider for `ignore` in memoria.toml, if no document explains them:\n  {}",
+        report.ignore_candidates.join("  ")
+    );
+    let _ = writeln!(
+        out,
+        "\nFor AGENTS.md or CLAUDE.md, so that agents finish the reviews they cause:"
+    );
+    for line in &report.agent_instructions {
+        let _ = writeln!(out, "  {line}");
+    }
+    let _ = writeln!(
+        out,
         "\nRoot README.md  {}",
         if report.root_readme_present {
             "present"

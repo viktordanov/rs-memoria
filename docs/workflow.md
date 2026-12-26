@@ -348,8 +348,9 @@ Memoria supports each strategy and selects none of them.
 1. Write the root `README.md` yourself.
 2. Run `memoria init` at the Git worktree root to preview the setup and the documents it would track.
 3. Run `memoria init --apply` to create `memoria.toml` and `memoria.lock`.
-4. Examine the generated `memoria.toml` for source files that require exclusion.
-5. Run `memoria lint`, then continue at [review one document](#review-one-document).
+4. Examine the generated `memoria.toml` for source files that require exclusion. A comment there proposes changelogs and rendered images.
+5. If agents work in the project, copy the two lines that `init` prints into `AGENTS.md` or `CLAUDE.md`. They say which reviews belong to a change and which do not.
+6. Run `memoria lint`, then continue at [review one document](#review-one-document).
 
 The preview reads the project and writes nothing.
 Apply creates only the two committed files, and it preserves valid existing files.

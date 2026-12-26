@@ -1260,6 +1260,11 @@ CAUTION: An existing unrelated `memoria.lock` is a conflict to resolve by hand.
 Initialization never overwrites a file because its name matches.
 
 The generated configuration holds an empty guidance list and useful comments.
+One comment proposes to ignore changelogs and rendered images, because they often change while every explanation stays right.
+It is never an active rule: only the author knows whether a document explains such a file.
+The output also prints two lines for the project's `AGENTS.md` or `CLAUDE.md`, which tell an agent to review the documents that its own change makes pending and to leave the others.
+The command does not write them.
+In JSON, these are `ignore_candidates` and `agent_instructions`.
 It imposes no writing standard on your project.
 
 ### `memoria render [<DOCUMENT>] [--dry-run]`

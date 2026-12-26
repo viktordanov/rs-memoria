@@ -76,6 +76,10 @@ version = 3
 # Memoria-specific exclusions. Patterns are relative to the project root.
 # Tracked generated output, snapshots, and fixtures stay selected until you
 # exclude them here. Local README.memoria.toml files can restore them.
+#
+# Changelogs and rendered images often change while every explanation stays
+# right. If no document explains them, consider:
+# ignore = ["**/CHANGELOG.md", "**/*.png", "**/*.gif"]
 ignore = []
 
 # Root includes restore files that a root ignore pattern excluded.
