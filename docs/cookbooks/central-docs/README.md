@@ -316,8 +316,7 @@ Next: memoria review src/auth/README.md
 Only the auth README is pending. The guide stays current. It waits only because its provider is pending, and the summary can still change.
 
 2. Run `memoria review src/auth/README.md`, and read the README against the change. The summary is still true.
-3. Run `memoria review src/auth/README.md`. It prints the token.
-4. Record the result:
+3. Record the result with the token that the review printed:
 
 ```sh
 memoria ack src/auth/README.md --token mrv3.<token> --reviewer docs-agent \
@@ -330,7 +329,7 @@ Recorded src/auth/README.md revision 2 (no-update) by docs-agent
 No document needs review. Commit memoria.lock with your change.
 ```
 
-5. Run `memoria review` again:
+4. Run `memoria review` again:
 
 <!-- cookbook-output: refactor-done -->
 ```text

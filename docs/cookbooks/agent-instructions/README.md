@@ -524,7 +524,7 @@ Documents 4 (2 README(s)): 0 error(s), 0 warning(s), 0 hint(s)
 
 - **Symlinks.** A symlinked agent instruction file fails with `path_unsupported`. Keep two real files.
 - **Guide-only sections.** A change never suggests a guide-only section. The whole-document pass still applies its guide.
-- **An ignore rule is not a registration.** An `ignore` pattern can keep a guide out of the inputs too. But it is a policy change, and every document then needs a full review.
+- **An ignore rule is not a registration.** An `ignore` pattern can keep a guide out of the inputs too. But then no review shows the guide, and each document that covered it needs a full review.
 
 ### Conflicts between project guidance and a guide
 

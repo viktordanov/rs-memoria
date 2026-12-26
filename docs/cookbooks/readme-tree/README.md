@@ -556,7 +556,7 @@ Next:
   3. Record the result: memoria ack services/web/README.md --token mrv3.<token> --reviewer <you> --note "<why>"
 ```
 
-The `Read:` list names only the README, because no source changed. To apply the new rule, also read `services/web/src/cart.ts`. It reads `API_URL`.
+`Read first` names only the README, because no source changed. The new rule is about the code, so the unchanged source matters here: `services/web/src/cart.ts` reads `API_URL`.
 
 6. Review the API README. The API reads no environment variable, so acknowledge it without an edit:
 

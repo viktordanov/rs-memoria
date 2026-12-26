@@ -2,7 +2,7 @@
 
 Each cookbook shows one way to lay out a project's documentation, and what Memoria then does when the code changes. Use this page to choose a pattern, then follow its cookbook from the first file to a passing check.
 
-Every cookbook runs a small, realistic project. Every command output on its page comes from that run, and a test compares each output block with the run, so the pages cannot drift from the product.
+Every cookbook runs a small, realistic project. Every command output on its page comes from that run, and a test compares each output block with the run, so the pages cannot drift from the product. A page therefore matches the version of the repository that you read it in: to follow it with a release, open it at that release's tag.
 
 The patterns differ in one decision: where the documents live. A document covers the files in its own folder and below it, so its place decides which documents one code change reaches. The diagram follows one edited file through the first four patterns.
 
@@ -27,13 +27,13 @@ Read the [review workflow](../workflow.md) for the procedure that each cookbook 
 
 ## What each cookbook shows
 
-| Cookbook | The problem | What it shows | Tested with |
-| --- | --- | --- | --- |
-| [Keep agent instructions current](agent-instructions/README.md) | `AGENTS.md` and `CLAUDE.md` keep an old command after a `justfile` change, and their writing rules apply to no other document. | Two tracked agent files, two shared section guides, a guide-only section, a guide edit that reaches exactly two documents, and a broken guide path. | Memoria 0.9.0 |
-| [A README tree with central guidelines](readme-tree/README.md) | Each service has a README, the root repeats their story, and each README carries its own writing rules. | Folder handoffs, exported summaries imported by the root, a change that stops at its folder, a summary change that the root waits for, central guidance with a local sidecar, and an unlinked README. | Memoria 0.9.0 |
-| [Documents beside the code](beside-code/README.md) | A design note or a runbook next to the code goes stale, and a link to it tracks nothing. | Opting a page in with a marker, shared folder coverage, a focused review on one section, a renamed mapped file, a `files` pattern that follows a new script, and a decision change with no code change. | Memoria 0.9.0 |
-| [A central docs/ site](central-docs/README.md) | Product pages in `docs/` describe code in `src/`, and a code change never reaches them. | The pitfall of a page that only links the code, a summary imported from beside the code, a change that stays local, a summary change that travels, and an invalid export body. | Memoria 0.9.0 |
-| [A project model page](project-model/README.md) | A page explains why two areas have their limits. A limit changes, and nobody asks whether the reasons still hold. | Two exported promises, one page that imports both and adds the reasons, a code change that keeps its promise, and a changed promise that makes a reason wrong. | Memoria 0.9.2 |
+| Cookbook | The problem | What it shows |
+| --- | --- | --- |
+| [Keep agent instructions current](agent-instructions/README.md) | `AGENTS.md` and `CLAUDE.md` keep an old command after a `justfile` change, and their writing rules apply to no other document. | Two tracked agent files, two shared section guides, a guide-only section, a guide edit that reaches exactly two documents, and a broken guide path. |
+| [A README tree with central guidelines](readme-tree/README.md) | Each service has a README, the root repeats their story, and each README carries its own writing rules. | Folder handoffs, exported summaries imported by the root, a change that stops at its folder, a summary change that the root waits for, central guidance with a local sidecar, and an unlinked README. |
+| [Documents beside the code](beside-code/README.md) | A design note or a runbook next to the code goes stale, and a link to it tracks nothing. | Opting a page in with a marker, shared folder coverage, a focused review on one section, a renamed mapped file, a `files` pattern that follows a new script, and a decision change with no code change. |
+| [A central docs/ site](central-docs/README.md) | Product pages in `docs/` describe code in `src/`, and a code change never reaches them. | The pitfall of a page that only links the code, a summary imported from beside the code, a change that stays local, a summary change that travels, and an invalid export body. |
+| [A project model page](project-model/README.md) | A page explains why two areas have their limits. A limit changes, and nobody asks whether the reasons still hold. | Two exported promises, one page that imports both and adds the reasons, a code change that keeps its promise, and a changed promise that makes a reason wrong. |
 
 ## What a cookbook proves
 

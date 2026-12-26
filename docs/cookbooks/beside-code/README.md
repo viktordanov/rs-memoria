@@ -639,7 +639,7 @@ Next:
 The `release` pattern `*.sh` already matches the new script, so the change line says `section "release" describes it`, and `Read first` names that section as the place where the new text belongs.
 The review is still a full baseline. An added file has no earlier review that a focused reading could build on, and the cause `path_set_changed` says so.
 
-3. Add a rollback step to the `release` section, then save and acknowledge the runbook. Add `rollback.sh` to the file list of `deploy/README.md`, then save and acknowledge it too.
+3. Add a rollback step to the `release` section, run the review again, and acknowledge the runbook. Add `rollback.sh` to the file list of `deploy/README.md`, then review and acknowledge it in the same way.
 
 4. Run `memoria status --explain deploy/runbook.md` to see what each section maps now. The `Explain` part of the output is:
 
