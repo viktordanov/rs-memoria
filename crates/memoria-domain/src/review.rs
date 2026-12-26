@@ -20,22 +20,43 @@ impl fmt::Display for Timestamp {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TextError {
-    TooShort { field: &'static str, min: usize },
-    TooLong { field: &'static str, max: usize },
-    TooFewWords { field: &'static str, min: usize },
-    ControlCharacter { field: &'static str },
-    Generic { field: &'static str, text: String },
-    Empty { field: &'static str },
+    TooShort {
+        field: &'static str,
+        min: usize,
+        actual: usize,
+    },
+    TooLong {
+        field: &'static str,
+        max: usize,
+        actual: usize,
+    },
+    TooFewWords {
+        field: &'static str,
+        min: usize,
+    },
+    ControlCharacter {
+        field: &'static str,
+    },
+    Generic {
+        field: &'static str,
+        text: String,
+    },
+    Empty {
+        field: &'static str,
+    },
 }
 
 impl fmt::Display for TextError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            TextError::TooShort { field, min } => {
-                write!(f, "{field} must have at least {min} characters")
+            TextError::TooShort { field, min, actual } => {
+                write!(
+                    f,
+                    "{field} has {actual} characters; it needs at least {min}"
+                )
             }
-            TextError::TooLong { field, max } => {
-                write!(f, "{field} must have at most {max} characters")
+            TextError::TooLong { field, max, actual } => {
+                write!(f, "{field} has {actual} characters; the limit is {max}")
             }
             TextError::TooFewWords { field, min } => {
                 write!(f, "{field} must contain at least {min} words")
@@ -57,10 +78,18 @@ fn validate_explanation(field: &'static str, raw: &str) -> Result<String, TextEr
     let trimmed = raw.trim();
     let chars = trimmed.chars().count();
     if chars < 12 {
-        return Err(TextError::TooShort { field, min: 12 });
+        return Err(TextError::TooShort {
+            field,
+            min: 12,
+            actual: chars,
+        });
     }
     if chars > 1000 {
-        return Err(TextError::TooLong { field, max: 1000 });
+        return Err(TextError::TooLong {
+            field,
+            max: 1000,
+            actual: chars,
+        });
     }
     if text::word_count(trimmed) < 3 {
         return Err(TextError::TooFewWords { field, min: 3 });
@@ -124,10 +153,12 @@ impl ReviewerName {
         if trimmed.is_empty() {
             return Err(TextError::Empty { field: "reviewer" });
         }
-        if trimmed.chars().count() > 128 {
+        let chars = trimmed.chars().count();
+        if chars > 128 {
             return Err(TextError::TooLong {
                 field: "reviewer",
                 max: 128,
+                actual: chars,
             });
         }
         if trimmed.chars().any(char::is_control) {

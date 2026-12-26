@@ -466,7 +466,7 @@ These errors leave the previous saved review in place:
 | --- | --- | --- |
 | `snapshot_changed` | A bound component changed. | Run the review again and read what is new. |
 | `revision_conflict` | Another acknowledgement advanced the document revision. | Run the review again. |
-| `dependencies_pending` | A provider prevents this review. | Process the provider from the plan. |
+| `dependencies_pending` | A provider prevents this review. | Run the command after `Next:` in the message. |
 | `guidance_changed` | The documentation guidance changed after the review. | Read the new guidance, then run the review again. |
 | `state_busy` | Another command kept the write lock for the whole wait. | Run the same command again. The token stays valid. |
 | `packet_integrity_failed` | The artifact differs from its integrity digest. | Save the artifact again through the CLI. |

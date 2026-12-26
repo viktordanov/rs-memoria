@@ -47,6 +47,36 @@ pub(crate) fn acquire_lock<'a>(
     })
 }
 
+/// The command that ends a document's wait: the first ready step among the
+/// providers it waits for, however long the chain is.
+///
+/// Statuses are in dependency order, so the first ready provider is the one
+/// that the others wait for.
+pub(crate) fn wait_command(snapshot: &Snapshot, document: &DocumentId) -> String {
+    let mut chain = std::collections::BTreeSet::new();
+    let mut open = vec![document];
+    while let Some(current) = open.pop() {
+        if let Some(status) = snapshot.status_of(current) {
+            for provider in &status.waiting_on {
+                if chain.insert(provider) {
+                    open.push(provider);
+                }
+            }
+        }
+    }
+    let ready = snapshot
+        .statuses
+        .iter()
+        .find(|status| status.ready() && chain.contains(&status.document));
+    match ready {
+        Some(status) if !snapshot.outdated_imports_of(&status.document).is_empty() => {
+            format!("memoria render {}", status.document)
+        }
+        Some(status) => format!("memoria review {}", status.document),
+        None => "memoria review".to_string(),
+    }
+}
+
 /// Parse a CLI document path (project-root-relative): `README.md`, `*.md`,
 /// or `*.markdown`.
 pub(crate) fn parse_document(raw: &str) -> Result<DocumentId, AppError> {

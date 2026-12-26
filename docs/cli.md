@@ -996,11 +996,15 @@ fails with `save_requires_document`, exit 2.
 
 The command validates the arguments, builds the snapshot, and encodes the
 artifact under the hard limits before it checks the destination, so a limit
-refusal writes nothing. `DIR` must exist and resolve to a directory
-(`save_destination_invalid`, exit 2). Its canonical path must not equal or lie
+refusal writes nothing. The canonical path of `DIR` must not equal or lie
 under the canonical Git worktree root, including ignored folders and `.git`
 (`save_destination_in_project`, exit 2, with a `mktemp -d` hint). This guards
 against accidental self-invalidation; it is not a security boundary.
+
+After that check, the command creates `DIR` and its missing parents with mode
+0700, because a saved artifact can hold project content. An existing folder
+keeps its mode. A path that cannot be a folder is `save_destination_invalid`,
+exit 2: a file or a broken link is in the way, or `..` follows a missing folder.
 
 The file name is `memoria-<manifest|full>-<slug>-<hex16>.json`. The slug
 replaces every byte outside `[A-Za-z0-9._-]` with `_`, capped at 96 bytes, and
@@ -1074,7 +1078,7 @@ A rejected acknowledgement can compare imports against the bytes in a supplied
 full export. A manifest carries no old bytes, so its conflict names the changed
 digest categories instead of exact hunks.
 
-Source evidence: [packet construction](../crates/memoria-application/src/usecases/prepare_review.rs#L105) and [packet codec](../crates/memoria-infrastructure/src/packet.rs#L268).
+Source evidence: [packet construction](../crates/memoria-application/src/usecases/prepare_review.rs#L109) and [packet codec](../crates/memoria-infrastructure/src/packet.rs#L268).
 
 </details>
 
@@ -1284,6 +1288,7 @@ Success output confirms the resolved label, which provides attribution but no au
 Managed agents must supply an explicit `--reviewer` label.
 
 After trim, the note permits 12–1000 Unicode characters and requires at least three whitespace-separated words.
+A note outside that range is refused with its actual length, so you know how much to cut.
 CR/LF are allowed, but tabs and other controls are forbidden.
 Normalization rejects generic notes: `done`, `reviewed`, `looks good`, `ok`, `okay`, `lgtm`, `fine`, `no changes`, `no change`, and `updated`.
 The note explains why this document is correct for this snapshot.
@@ -1324,7 +1329,7 @@ reviewed bytes. A manifest names the changed digest categories under
 `details.changed` instead. It promises no packet-time hunks it never carried.
 A deleted document in an otherwise valid project causes the same conflict.
 A later document revision causes `revision_conflict` with exit 3.
-A pending provider causes `dependencies_pending` with exit 3.
+A pending provider causes `dependencies_pending` with exit 3. The message names the next command, which is the ready step at the start of the chain.
 Adding or removing a handoff, or a handoff target that appears, disappears, or
 stops being tracked, changes the context, so an outstanding artifact causes
 `snapshot_changed`.

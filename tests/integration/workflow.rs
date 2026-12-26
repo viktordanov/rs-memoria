@@ -113,6 +113,16 @@ fn selected_source_change_stops_at_the_owner() {
     let (code, refused) = project.json(&["review", "src/retrieval/README.md"]);
     assert_eq!(code, 1);
     assert_eq!(diagnostic_codes(&refused), vec!["dependencies_pending"]);
+    // The refusal names the command that ends the wait. For the root that is
+    // the review at the end of the chain, not its own waiting provider.
+    for document in ["src/retrieval/README.md", "README.md"] {
+        let refused = project.run(&["review", document]);
+        assert!(
+            stderr(&refused).contains("Next: `memoria review src/retrieval/naive/README.md`"),
+            "{document}: {}",
+            stderr(&refused)
+        );
+    }
 
     // Acknowledging naive without an export change clears the waiting state.
     project.ack_ok("src/retrieval/naive/README.md");

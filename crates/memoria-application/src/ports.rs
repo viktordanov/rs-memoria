@@ -915,10 +915,15 @@ pub enum SaveFailure {
 /// a security boundary against a local user who can already write the
 /// project.
 pub trait ArtifactStore {
-    /// The canonical absolute path of an existing directory, resolved
-    /// against the invocation directory. `None` when the path does not
-    /// exist or is not a directory.
+    /// The canonical absolute path that `path` has, or would have once it
+    /// is created, as a directory. It resolves against the invocation
+    /// directory and writes nothing. `None` when a directory cannot be
+    /// there: a file or a dangling symlink is in the way, or `..` follows a
+    /// folder that does not exist.
     fn canonical_directory(&self, path: &str) -> Result<Option<String>, AdapterError>;
+    /// Create `directory` and its missing parents with mode 0700, and
+    /// return its canonical path. An existing directory keeps its mode.
+    fn create_directory(&self, directory: &str) -> Result<String, AdapterError>;
     /// The canonical absolute Git worktree root.
     fn worktree_root(&self) -> Result<String, AdapterError>;
     /// Create `directory/name` exclusively with mode 0600, without following

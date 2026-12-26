@@ -85,7 +85,11 @@ pub fn readiness_error(snapshot: &Snapshot, document: &DocumentId) -> Result<(),
             ExitClass::Validation,
             Diagnostic::error(
                 "dependencies_pending",
-                format!("{document} waits for: {}", waiting.join(", ")),
+                format!(
+                    "{document} waits for: {}. Next: `{}`",
+                    waiting.join(", "),
+                    super::wait_command(snapshot, document)
+                ),
             )
             .at_path(document.as_str())
             .with_details(

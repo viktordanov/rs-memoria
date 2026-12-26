@@ -194,14 +194,18 @@ fn destinations_inside_the_worktree_are_refused() {
 fn missing_file_and_unwritable_destinations() {
     let project = pending_project();
     let outside = tempfile::tempdir().unwrap();
-    let (code, value) = save(&project, &outside.path().join("absent"), &[]);
-    assert_eq!(code, 2);
-    assert_eq!(diagnostic_codes(&value), vec!["save_destination_invalid"]);
     let file = outside.path().join("a-file");
     fs::write(&file, "x").unwrap();
-    let (code, value) = save(&project, &file, &[]);
-    assert_eq!(code, 2);
-    assert_eq!(diagnostic_codes(&value), vec!["save_destination_invalid"]);
+    for destination in [
+        file.clone(),
+        file.join("below"),
+        outside.path().join("absent/../elsewhere"),
+    ] {
+        let (code, value) = save(&project, &destination, &[]);
+        assert_eq!(code, 2, "{destination:?}: {value:?}");
+        assert_eq!(diagnostic_codes(&value), vec!["save_destination_invalid"]);
+    }
+    assert_eq!(fs::read_dir(outside.path()).unwrap().count(), 1);
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt as _;
@@ -217,6 +221,103 @@ fn missing_file_and_unwritable_destinations() {
         }
         fs::set_permissions(&readonly, fs::Permissions::from_mode(0o755)).unwrap();
     }
+}
+
+#[test]
+fn a_missing_destination_is_created_outside_the_project_only() {
+    let project = pending_project();
+    let outside = tempfile::tempdir().unwrap();
+    let destination = outside.path().join("reviews/today");
+    let (code, receipt) = save(&project, &destination, &[]);
+    assert_eq!(code, 0, "{receipt:?}");
+    let path = saved_path(&receipt);
+    assert_eq!(
+        path.parent().unwrap(),
+        destination.canonicalize().unwrap(),
+        "the receipt names the created folder"
+    );
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt as _;
+        for folder in [&destination, &outside.path().join("reviews")] {
+            let mode = fs::metadata(folder).unwrap().permissions().mode() & 0o777;
+            assert_eq!(mode, 0o700, "{folder:?}: only the owner reads reviews");
+        }
+    }
+    let (code, acked) = ack_saved(&project, &path, None);
+    assert_eq!(code, 0, "{acked:?}");
+
+    // A missing folder inside the worktree is refused before it is created,
+    // also when a symlink outside leads there.
+    let project = pending_project();
+    let mut inside = vec![
+        project.root.join("reviews"),
+        project.root.join(".git/reviews/today"),
+    ];
+    #[cfg(unix)]
+    {
+        let link = outside.path().join("into-project");
+        std::os::unix::fs::symlink(&project.root, &link).unwrap();
+        inside.push(link.join("reviews"));
+    }
+    let before = project.tree_snapshot();
+    for destination in inside {
+        let (code, value) = save(&project, &destination, &[]);
+        assert_eq!(code, 2, "{destination:?}: {value:?}");
+        assert_eq!(
+            diagnostic_codes(&value),
+            vec!["save_destination_in_project"],
+            "{destination:?}"
+        );
+        assert!(!destination.exists(), "{destination:?}");
+    }
+    assert_eq!(project.tree_snapshot(), before);
+    // A dangling symlink is not a missing folder.
+    #[cfg(unix)]
+    {
+        let dangling = outside.path().join("dangling");
+        std::os::unix::fs::symlink(outside.path().join("nowhere"), &dangling).unwrap();
+        let (code, value) = save(&project, &dangling, &[]);
+        assert_eq!(code, 2);
+        assert_eq!(diagnostic_codes(&value), vec!["save_destination_invalid"]);
+        assert!(!outside.path().join("nowhere").exists());
+    }
+}
+
+#[test]
+fn a_refused_note_names_its_length_and_the_limit() {
+    let project = pending_project();
+    let outside = tempfile::tempdir().unwrap();
+    let (_, receipt) = save(&project, outside.path(), &[]);
+    let path = saved_path(&receipt);
+    let ack = |note: &str| {
+        let (code, value) = project.json(&[
+            "ack",
+            DOC,
+            "--packet",
+            path.to_str().unwrap(),
+            "--reviewer",
+            "fixture",
+            "--result",
+            "no-update",
+            "--note",
+            note,
+        ]);
+        let message = match get(&value, &["diagnostics"]) {
+            Json::Array(items) if !items.is_empty() => get_str(&items[0], &["message"]).to_string(),
+            _ => String::new(),
+        };
+        (code, message)
+    };
+    let long = "Checked every source. ".repeat(60);
+    assert_eq!(
+        ack(&long),
+        (2, "note has 1319 characters; the limit is 1000".to_string())
+    );
+    assert_eq!(
+        ack("too short"),
+        (2, "note has 9 characters; it needs at least 12".to_string())
+    );
 }
 
 #[cfg(unix)]

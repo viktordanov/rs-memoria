@@ -112,7 +112,7 @@ pub enum Command {
         /// Export the complete content packet instead of the default manifest.
         #[arg(long)]
         full: bool,
-        /// Save the JSON artifact into DIR, an existing directory outside the Git worktree.
+        /// Save the JSON artifact into DIR, a directory outside the Git worktree. A missing DIR is created.
         #[arg(long, value_name = "DIR")]
         save: Option<String>,
         /// Add tokens, digests, and per-input sizes and hashes to the human view.

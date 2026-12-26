@@ -475,7 +475,11 @@ pub fn run(services: &Services<'_>, args: &AckArgs) -> Result<Outcome<AckReport>
             ExitClass::Conflict,
             Diagnostic::error(
                 "dependencies_pending",
-                format!("{document} waits for: {}", waiting.join(", ")),
+                format!(
+                    "{document} waits for: {}. Next: `{}`",
+                    waiting.join(", "),
+                    super::wait_command(&snapshot, &document)
+                ),
             )
             .at_path(document.as_str())
             .with_details(
@@ -643,8 +647,9 @@ pub fn run(services: &Services<'_>, args: &AckArgs) -> Result<Outcome<AckReport>
             Diagnostic::error(
                 "dependencies_pending",
                 format!(
-                    "{document} waits for: {} (a dependency changed during acknowledgement)",
-                    waiting.join(", ")
+                    "{document} waits for: {} (a dependency changed during acknowledgement). Next: `{}`",
+                    waiting.join(", "),
+                    super::wait_command(&recheck, &document)
                 ),
             )
             .at_path(document.as_str())

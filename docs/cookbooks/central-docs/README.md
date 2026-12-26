@@ -396,7 +396,7 @@ If you run `memoria review docs/guide.md` at this point, Memoria refuses:
 ```text
 error [dependencies_pending]
   Path: docs/guide.md
-  docs/guide.md waits for: src/auth/README.md
+  docs/guide.md waits for: src/auth/README.md. Next: `memoria review src/auth/README.md`
   waiting_on:
     -
       src/auth/README.md

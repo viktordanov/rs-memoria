@@ -2,12 +2,12 @@
 //! to a file outside the project, then report a receipt.
 //!
 //! The artifact is encoded first, with the existing hard limits, so a limit
-//! refusal writes nothing. The destination must already exist and lie
-//! outside the Git worktree, including its ignored folders and `.git`: an
-//! artifact inside the worktree could become a selected input and invalidate
-//! its own acknowledgement. The saved bytes are exactly the bytes that
-//! `--format json` prints for the same snapshot. `review` stays read-only
-//! for the project: no lock, no state.
+//! refusal writes nothing. The destination must lie outside the Git worktree,
+//! including its ignored folders and `.git`: an artifact inside the worktree
+//! could become a selected input and invalidate its own acknowledgement. A
+//! missing destination is created after that check. The saved bytes are
+//! exactly the bytes that `--format json` prints for the same snapshot.
+//! `review` stays read-only for the project: no lock, no state.
 
 use crate::error::{AppError, Detail, DetailMap, Diagnostic, ExitClass};
 use crate::ports::{SaveFailure, Services};
@@ -111,7 +111,16 @@ pub fn shell_quote(text: &str) -> String {
     }
 }
 
-/// Check the destination, then write the already encoded artifact.
+/// Whether `directory` is the worktree root or lies below it.
+fn within(directory: &str, root: &str) -> bool {
+    directory == root
+        || directory
+            .strip_prefix(root)
+            .is_some_and(|rest| rest.starts_with('/') || rest.starts_with('\\'))
+}
+
+/// Check the destination, create it when it is missing, then write the
+/// already encoded artifact.
 pub fn save(
     services: &Services<'_>,
     destination: &str,
@@ -128,16 +137,14 @@ pub fn save(
     else {
         return Err(AppError::usage(
             "save_destination_invalid",
-            format!("--save {destination} must name an existing directory"),
+            format!(
+                "--save {destination} cannot be a directory: a file or a broken link is in the way, or `..` follows a missing folder"
+            ),
         ));
     };
     let root = services.artifacts.worktree_root().map_err(io)?;
-    let inside = directory == root
-        || directory
-            .strip_prefix(&root)
-            .is_some_and(|rest| rest.starts_with('/') || rest.starts_with('\\'));
-    if inside {
-        return Err(AppError::new(
+    let refuse_inside = |directory: &str| {
+        AppError::new(
             ExitClass::Usage,
             Diagnostic::error(
                 "save_destination_in_project",
@@ -147,12 +154,24 @@ pub fn save(
             )
             .with_details(
                 DetailMap::default()
-                    .text("destination", directory.clone())
+                    .text("destination", directory)
                     .text("worktree", root.clone())
                     .text("hint", "dir=$(mktemp -d)")
                     .build(),
             ),
-        ));
+        )
+    };
+    if within(&directory, &root) {
+        return Err(refuse_inside(&directory));
+    }
+    // Another process can replace a folder between the check and the
+    // creation, so the created path is checked again before any write.
+    let directory = services
+        .artifacts
+        .create_directory(&directory)
+        .map_err(io)?;
+    if within(&directory, &root) {
+        return Err(refuse_inside(&directory));
     }
     let document = requirements.document.as_str();
     for attempt in 1..=MAX_COLLISION_SUFFIX {

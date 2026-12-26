@@ -2,7 +2,7 @@
 
 use std::fs;
 use std::io::{self, Write as _};
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 
 use memoria_application::ports::{AdapterError, ArtifactStore, SaveFailure};
 
@@ -44,17 +44,55 @@ fn open_exclusive(path: &Path) -> io::Result<fs::File> {
 impl ArtifactStore for FsArtifactStore {
     fn canonical_directory(&self, path: &str) -> Result<Option<String>, AdapterError> {
         let requested = self.invocation.join(path);
-        match fs::canonicalize(&requested) {
-            Ok(canonical) => {
-                if canonical.is_dir() {
-                    Ok(Some(canonical.display().to_string()))
-                } else {
-                    Ok(None)
+        // Resolve the nearest existing ancestor, so a symlink above a
+        // missing folder cannot hide where the folder would be created.
+        let mut missing = Vec::new();
+        let mut current = requested.as_path();
+        loop {
+            match fs::canonicalize(current) {
+                Ok(existing) if existing.is_dir() => {
+                    let mut planned = existing;
+                    planned.extend(missing.iter().rev());
+                    return Ok(Some(planned.display().to_string()));
                 }
+                Ok(_) => return Ok(None),
+                Err(err)
+                    if matches!(
+                        err.kind(),
+                        io::ErrorKind::NotFound | io::ErrorKind::NotADirectory
+                    ) => {}
+                Err(err) => return Err(adapter("canonicalize", current, err)),
             }
-            Err(err) if err.kind() == io::ErrorKind::NotFound => Ok(None),
-            Err(err) => Err(adapter("canonicalize", &requested, err)),
+            // An entry that exists but does not resolve is a dangling
+            // symlink, and `..` below a missing folder names nothing yet.
+            let Some(Component::Normal(name)) = current.components().next_back() else {
+                return Ok(None);
+            };
+            if fs::symlink_metadata(current).is_ok() {
+                return Ok(None);
+            }
+            missing.push(name.to_owned());
+            let Some(parent) = current.parent() else {
+                return Ok(None);
+            };
+            current = parent;
         }
+    }
+
+    fn create_directory(&self, directory: &str) -> Result<String, AdapterError> {
+        let path = Path::new(directory);
+        let mut builder = fs::DirBuilder::new();
+        builder.recursive(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::DirBuilderExt as _;
+            builder.mode(0o700);
+        }
+        builder
+            .create(path)
+            .and_then(|()| fs::canonicalize(path))
+            .map(|canonical| canonical.display().to_string())
+            .map_err(|err| adapter("create_dir", path, err))
     }
 
     fn worktree_root(&self) -> Result<String, AdapterError> {
@@ -133,7 +171,14 @@ mod tests {
                 "a symlink at the final name is never followed"
             );
         }
-        assert_eq!(store.canonical_directory("missing").unwrap(), None);
+        // A missing folder has a path but is not created by asking for it.
+        assert_eq!(
+            store.canonical_directory("missing/below").unwrap(),
+            Some(format!("{dir}/missing/below"))
+        );
+        assert!(!outside.path().join("missing").exists());
+        assert_eq!(store.canonical_directory("missing/../a").unwrap(), None);
         assert_eq!(store.canonical_directory("a.json").unwrap(), None);
+        assert_eq!(store.canonical_directory("a.json/below").unwrap(), None);
     }
 }
