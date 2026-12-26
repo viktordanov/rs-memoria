@@ -68,7 +68,7 @@ The [CLI grammar](../src/presentation/cli.rs#L13) defines the command arguments.
 | `*.md`, `*.markdown` with a marker | A Markdown file with an export, import, or section marker outside code is an opted-in document. |
 | `README.memoria.toml` | An optional sidecar defines local rules beside a README. |
 | `memoria.lock` | This generated file contains the latest review for each document and the active invalidations. |
-| `.gitattributes` | The rule `/memoria.lock binary` prevents text merging and newline conversion. |
+| `.gitattributes` | The rule `/memoria.lock -text merge=memoria` prevents newline conversion and selects the [merge driver](state.md#7-git-settings). |
 
 Commit `memoria.toml` and `memoria.lock` together.
 Memoria owns the bytes of `memoria.lock`; do not edit it.
@@ -378,6 +378,25 @@ Invalid snapshots retain state diagnostics and exit 4, with the failing operand 
 Each input retains the existing 64 MiB limits and expansion checks.
 The comparison has a 256 MiB buffered output limit.
 An output refusal returns `state_comparison_limit_exceeded` with exit 4.
+
+### `memoria state merge-driver <BASE> <OURS> <THEIRS>`
+
+Git runs this command during a merge or a rebase, after the [setup in the state guide](state.md#7-git-settings).
+It merges three versions of `memoria.lock` by document and replaces `OURS` with a format 3 lock.
+The state guide lists which review stays.
+An empty `BASE` file means that the branches have no common version.
+
+The paths resolve from the invocation directory, even with `--root`.
+The command reads no configuration, project file, or Git data, and it makes no freshness claim.
+It takes no write lock, because Git gives it temporary files.
+
+Every refusal exits 1, which Git reports as an ordinary conflict, and leaves `OURS` unchanged.
+`state_merge_refused` means that the invalidations of the two versions cannot be matched safely.
+A version that the command cannot read keeps its state diagnostic, such as `state_corrupt` or `state_unsupported_schema`.
+
+Human output goes to stderr, because Git commands such as `git merge-tree` print their own result on stdout.
+The JSON result has `kind="state_merge"` and two lists of documents: `one_side` for reviews that changed in one version, and `both_sides` for reviews that changed in both.
+A failure to deliver this output does not change the exit status, because Git reads that status as the merge result.
 
 | Command | Result |
 | --- | --- |
@@ -1549,7 +1568,7 @@ Source evidence: [output delivery](../src/main.rs#L313) and [diagnostic types](.
 | Exit | Meaning |
 | --- | --- |
 | 0 | The command succeeded. New invalidations can still remain after acknowledgement. |
-| 1 | Project validation failed or required review work remains. |
+| 1 | Project validation failed, required review work remains, or `state merge-driver` refused a merge. |
 | 2 | Arguments, review text, token, artifact validation, or a `--save` destination failed. |
 | 3 | A lock, snapshot, revision, or installation conflict prevents the operation. |
 | 4 | An I/O error, unsupported Git state, or corrupt state prevents success. |
@@ -1589,7 +1608,8 @@ packet_document_mismatch snapshot_changed revision_conflict invalidation_not_act
 invalidation_reason_mismatch scope_invalid scope_empty reason_invalid state_busy
 state_conflict state_corrupt state_unreadable state_missing state_legacy state_ambiguous
 state_limit_exceeded state_unsupported_schema state_unsupported_codec
-state_inspection_limit_exceeded git_unavailable git_unsupported root_mismatch root_invalid
+state_inspection_limit_exceeded state_merge_refused
+git_unavailable git_unsupported root_mismatch root_invalid
 io_error lock_wait_invalid render_incomplete target_required target_ambiguous home_unset worktree_required
 path_not_absolute path_outside_worktree claude_config_dir_relative skill_conflict
 skill_not_installed skill_upgrade_required skill_replace_required hook_client_unsupported

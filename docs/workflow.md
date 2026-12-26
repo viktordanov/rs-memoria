@@ -322,19 +322,22 @@ Two reviewers of one document get `revision_conflict` for the second acknowledge
 
 ### Separate Git worktrees
 
-A linked worktree has its own copy of `memoria.lock`.
-Two copies cannot be merged, because the file is binary.
-Acknowledge in the main checkout only:
+A linked worktree has its own copy of `memoria.lock`, so each branch can record its own reviews.
+The [merge driver](state.md#7-git-settings) combines the copies.
+Register it before you acknowledge on a branch, because without it Git reports a conflict on `memoria.lock` when both branches recorded reviews.
 
-1. In the worktree, edit and commit the documentation and sources.
-2. After the last edit, run `memoria review <DOCUMENT> --save <DIR>` with a directory outside every worktree. Do not run `memoria ack` there.
-3. Merge the branch into the main checkout.
-4. In the main checkout, run `memoria ack <DOCUMENT> --packet <FILE>` with that artifact.
+1. In the worktree, edit the documentation and sources.
+2. [Review and acknowledge](#review-one-document) there. Commit `memoria.lock` with the change, so that `memoria check` passes on the branch.
+3. Merge or rebase the branch.
+4. Run `memoria review`, and review only the documents that it lists.
 
-The acknowledgement recomputes the token in the main checkout.
-It succeeds only when the merged inputs, the previous review, and the context equal what the reviewer saw.
-If another merge changed any of them, it reports `snapshot_changed` or `revision_conflict`.
-Then save a fresh artifact in the main checkout and reconcile.
+A review stays valid if the merged inputs equal what its reviewer saw.
+If two branches changed the inputs of one document, nobody reviewed the combination, so step 4 lists that document.
+
+If the project does not use the driver, do not run `memoria ack` in the worktree.
+Save the artifact there after the last edit, with `--save` outside every worktree.
+After the merge, acknowledge with that artifact in the main checkout.
+If the merge changed what the reviewer saw, `ack` reports `snapshot_changed` or `revision_conflict`. Then save a fresh artifact and reconcile.
 
 ## Prepare a project for its first review
 

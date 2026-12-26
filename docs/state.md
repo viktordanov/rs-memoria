@@ -192,7 +192,9 @@ These are the resource limits:
 
 ### Recover from a merge conflict
 
-The magic bytes contain NUL, so Git identifies the artifact as binary and refuses to merge it line by line. Recovery uses one intact version as the baseline:
+With the [merge driver](#7-git-settings), Git merges two versions of `memoria.lock` by document. Without the driver, Git reports a conflict if both branches changed the file, because the magic bytes contain NUL and Git does not merge binary files. If the driver cannot merge safely, it leaves the same conflict.
+
+To resolve the conflict, use one intact version as the baseline:
 
 1. Copy both conflicting versions to a directory outside the worktree.
 2. Inspect both versions with `memoria state inspect --file`.
@@ -208,15 +210,35 @@ CAUTION: Do not merge conflicting identifier ranges by hand. If two branches cre
 
 ## 7. Git settings
 
-Add this rule to `.gitattributes` in the project root:
+The merge driver needs one rule in the project and one setting in each clone. Memoria writes neither of them: `memoria init --apply` creates only the configuration and the state file.
 
-```gitattributes
-/memoria.lock binary
-```
+1. Add this rule to `.gitattributes` in the project root. If the file has the older rule `/memoria.lock binary`, replace it, because `binary` turns the driver off.
 
-Git applies the last matching line, so put this rule after any broad `* text` rule.
+   ```gitattributes
+   /memoria.lock -text merge=memoria
+   ```
 
-The rule prevents text merging and newline conversion. Git's own binary detection already finds the NUL byte, so the rule is a safeguard for projects with broad text attributes. `memoria init --apply` creates only the configuration and the state file; it never edits an attributes file.
+   Git applies the last matching line, so put this rule after any broad `* text` rule. `-text` prevents newline conversion.
+2. Register the driver in each clone. Linked worktrees share this setting.
+
+   ```sh
+   git config merge.memoria.driver "memoria state merge-driver %O %A %B"
+   ```
+3. Run `memoria review`. The root README can be pending, because it usually covers `.gitattributes`.
+
+For each document, the driver takes one complete review from one branch:
+
+| Since the common ancestor | Result |
+| --- | --- |
+| One branch reviewed the document | That review stays. |
+| Both branches reviewed the document | The later review stays. If only one branch answered a review request, the review from that branch stays. |
+| One branch created a review request | The request stays pending until a reviewer who saw it reviews the document. |
+| Both branches created a request with the same ID | Git reports a conflict. |
+| A version is damaged or has an unknown format | Git reports a conflict. |
+
+The driver reads review records, not project files, so a clean merge does not prove that the documents are current. Run `memoria check` after the merge. If both branches changed the inputs of one document, nobody reviewed the combination, and that document is pending.
+
+A clone without the setting in step 2 reports the ordinary conflict. The merge button on GitHub does not run merge drivers, so a pull request can still show a conflict on `memoria.lock`. In that case, merge the target branch into your branch locally, then push.
 
 ## 8. Durability and locks
 

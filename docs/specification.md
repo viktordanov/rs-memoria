@@ -110,7 +110,7 @@ The graph shows the **documented project model**. It does not claim to discover 
 project/
 ├── memoria.toml              # Root configuration
 ├── memoria.lock              # Latest review records, generated
-├── .gitattributes            # Contains: /memoria.lock binary
+├── .gitattributes            # Contains: /memoria.lock -text merge=memoria
 ├── README.md                 # Project overview
 └── src/
     └── retrieval/
@@ -507,6 +507,10 @@ Keep the latest review for each document. Do not append an endless journal to th
 
 The artifact must be deterministic, portable, bounded, atomic, corruption-detecting, and safe to commit.
 One logical state must produce one byte sequence.
+
+`memoria state merge-driver` must merge two versions by document against their common ancestor.
+It must select complete reviews, keep every unanswered review request, and leave the current version unchanged when it refuses.
+It must not decide freshness.
 It must hold only the information that the review, acknowledgement, invalidation, Git, and migration contracts need.
 Historical event logging is outside this release.
 
@@ -989,7 +993,8 @@ These items are outside this release:
 
 - The README graph explorer and its localhost server.
 - Automatic documentation authorship and automatic semantic invalidation from guidance text.
-- Historical event logs, trained compression dictionaries, and custom Git merge drivers.
+- Historical event logs and trained compression dictionaries.
+- Changes to the Git configuration of a user. The user registers the merge driver.
 - Automatic migration of version 1 review state and alternate fingerprint algorithms.
 - Global hooks, other hook events, other agents, and isolated Claude hooks for linked worktrees.
 
