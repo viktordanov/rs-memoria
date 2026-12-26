@@ -261,6 +261,14 @@ fn added_deleted_and_renamed_matches_keep_the_mapping_valid() {
     project.git(&["mv", "src/main.rs", "src/start.rs"]);
     let codes = fallback_codes(&project, "README.md");
     assert!(codes.contains(&"mapping_invalid".to_string()), "{codes:?}");
+    // The section that named the missing file is still the place to repair.
+    let value = review(&project, "README.md");
+    assert_eq!(related_sections(&value, "src/main.rs"), ["entry"]);
+    let text = human(&project);
+    assert!(
+        text.contains("README.md section \"entry\" (describes removed src/main.rs)\n"),
+        "{text}"
+    );
 }
 
 #[test]

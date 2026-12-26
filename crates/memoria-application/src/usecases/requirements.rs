@@ -224,6 +224,7 @@ pub fn build(
     let mut read_sources: Vec<memoria_domain::ProjectPath> = Vec::new();
     let mut read_imports: Vec<(DocumentId, memoria_domain::ExportId)> = Vec::new();
     let sections = snapshot.sections_of(document).clone();
+    let rules = section_rules(services, snapshot, document, &sections);
 
     // The current mapping must be usable before any advice can be given.
     if !sections.is_valid() {
@@ -385,8 +386,15 @@ pub fn build(
                             Some(Classified::Unrecorded(_)) => RelationshipKind::CoverageUnrecorded,
                             _ => RelationshipKind::ScopeSource,
                         };
+                        // A section that names a deleted file by its path makes
+                        // the map invalid. It is still the place to repair.
+                        let rules = if change.change == "removed" || sections.is_valid() {
+                            rules.as_slice()
+                        } else {
+                            &[]
+                        };
                         let mut relationship =
-                            source_relationship(snapshot, document, &sections, path.as_ref(), kind);
+                            source_relationship(snapshot, document, rules, path.as_ref(), kind);
                         if let Some(Classified::Unrecorded(reason)) = classified {
                             relationship.unrecorded_reason = Some(reason.to_string());
                         }
@@ -939,11 +947,37 @@ enum Classified {
     Unrecorded(&'static str),
 }
 
+/// The identifier and the authored file rules of each section.
+///
+/// A valid map answers directly. An invalid one keeps no sections, so the
+/// rules come from the document's own markers.
+fn section_rules(
+    services: &Services<'_>,
+    snapshot: &Snapshot,
+    document: &DocumentId,
+    sections: &memoria_domain::SectionMap,
+) -> Vec<(String, memoria_domain::SectionFiles)> {
+    if sections.is_valid() {
+        return sections
+            .sections()
+            .iter()
+            .map(|section| (section.id.as_str().to_string(), section.files.clone()))
+            .collect();
+    }
+    services
+        .markdown
+        .parse(document, snapshot.document_bytes(document))
+        .sections
+        .into_iter()
+        .map(|section| (section.id, section.files))
+        .collect()
+}
+
 /// The relationship of one scope source change.
 fn source_relationship(
     snapshot: &Snapshot,
     document: &DocumentId,
-    sections: &memoria_domain::SectionMap,
+    rules: &[(String, memoria_domain::SectionFiles)],
     path: Option<&ProjectPath>,
     kind: RelationshipKind,
 ) -> Relationship {
@@ -955,13 +989,13 @@ fn source_relationship(
         // file that was just deleted, and that section is the likely place
         // of a sentence that is now false.
         let dir = document.directory();
-        let mut ids: Vec<String> = sections
-            .sections()
+        let mut ids: Vec<String> = rules
             .iter()
-            .filter(|section| section.files.maps(&dir, path))
-            .map(|section| section.id.as_str().to_string())
+            .filter(|(_, files)| files.maps(&dir, path))
+            .map(|(id, _)| id.clone())
             .collect();
         ids.sort();
+        ids.dedup();
         ids
     } else {
         Vec::new()

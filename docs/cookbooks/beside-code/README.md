@@ -527,7 +527,7 @@ warning [section_mapping_invalid]
 Documents 6 (3 README(s)): 0 error(s), 1 warning(s), 0 hint(s)
 ```
 
-A broken mapping is a warning, so `lint` passes. The section stays in the page, but Memoria uses none of its advice.
+A broken mapping is a warning, so `lint` passes. The section stays in the page, but Memoria suggests no section for a changed file until the mapping is valid again.
 
 2. Run `memoria review deploy/runbook.md`. The `How to read` part of the output is:
 
@@ -541,12 +541,13 @@ How to read:
   Read first:
     deploy/runbook.md (whole_document)
     deploy/release.sh (changed_source)
+    deploy/runbook.md section "release" (describes removed deploy/deploy.sh)
   Then read the rest of the scope: 1 unchanged source. List the sources: memoria status --explain deploy/runbook.md
   Whole document pass: required
   Guidance: memoria guidance deploy/runbook.md
 ```
 
-One invalid mapping withdraws the advice of the whole page, so the `settings` section suggests nothing either. The review is a full baseline. A rename appears as one removed source and one added source.
+One invalid mapping withdraws the advice of the whole page, so the `settings` section suggests nothing either. The review is a full baseline. It still names the `release` section, because its marker names the file that is gone. A rename appears as one removed source and one added source.
 
 3. Correct the mapping and the step in `deploy/runbook.md`. The `release` section describes the shell scripts of the folder, so map them with the pattern `*.sh` instead of one name. Then correct the file list of `deploy/README.md`:
 
