@@ -229,7 +229,7 @@ How to read:
 Next:
   1. Read the whole document and the listed inputs; edit AGENTS.md if it is wrong.
   2. After any edit, run this review again: the edit changes the token.
-  3. Record the result: memoria ack AGENTS.md --token mrv3.<token> --reviewer <your name> --note "<why>"
+  3. Record the result: memoria ack AGENTS.md --token mrv3.<token> --reviewer <you> --note "<why>"
 ```
 
 The suggested section ends with `· guide: docs/templates/agent-commands.md`. The `Guidance:` line counts the guides of the document.
@@ -327,7 +327,7 @@ How to read:
 Next:
   1. Read the whole document and the listed inputs; edit AGENTS.md if it is wrong.
   2. After any edit, run this review again: the edit changes the token.
-  3. Record the result: memoria ack AGENTS.md --token mrv3.<token> --reviewer <your name> --note "<why>"
+  3. Record the result: memoria ack AGENTS.md --token mrv3.<token> --reviewer <you> --note "<why>"
 ```
 
 5. Record the result with an explicit reviewer and a note that states the fact you checked:
@@ -387,7 +387,7 @@ How to read:
 Next:
   1. Read the whole document and the listed inputs; edit CLAUDE.md if it is wrong.
   2. After any edit, run this review again: the edit changes the token.
-  3. Record the result: memoria ack CLAUDE.md --token mrv3.<token> --reviewer <your name> --note "<why>"
+  3. Record the result: memoria ack CLAUDE.md --token mrv3.<token> --reviewer <you> --note "<why>"
 ```
 
 3. Record the result with the token of `CLAUDE.md`:

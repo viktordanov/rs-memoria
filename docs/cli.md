@@ -1057,7 +1057,7 @@ artifact_digest, mode, ack_command}`. Human output is the review view, then
 `packet_schema_invalid`.
 
 Both artifacts acknowledge from a file or from stdin. Human output supports
-reading only. The [workflow](workflow.md#2-save-the-artifact) stores the
+reading only. The [workflow](workflow.md#2-open-the-review) stores the
 artifact outside the project.
 
 ### Limits

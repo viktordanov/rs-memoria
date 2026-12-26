@@ -327,7 +327,7 @@ How to read:
 Next:
   1. Read the whole document and the listed inputs, then the rest of the scope; edit billing/design.md if it is wrong.
   2. After any edit, run this review again: the edit changes the token.
-  3. Record the result: memoria ack billing/design.md --token mrv3.<token> --reviewer <your name> --note "<why>"
+  3. Record the result: memoria ack billing/design.md --token mrv3.<token> --reviewer <you> --note "<why>"
 ```
 
 `billing/notes.md` left the scope of `billing/design.md`. The cause is `document_classification_changed`, and the review is a full baseline. The same applies to `billing/README.md`.
@@ -417,7 +417,7 @@ How to read:
 Next:
   1. Read the whole document and the listed inputs; edit billing/design.md if it is wrong.
   2. After any edit, run this review again: the edit changes the token.
-  3. Record the result: memoria ack billing/design.md --token mrv3.<token> --reviewer <your name> --note "<why>"
+  3. Record the result: memoria ack billing/design.md --token mrv3.<token> --reviewer <you> --note "<why>"
 ```
 
 The review is a `focused candidate`. It suggests the `tax` section, because that section maps `billing/tax.rs`.
@@ -471,7 +471,7 @@ How to read:
 Next:
   1. Read the whole document and the listed inputs; edit billing/design.md if it is wrong.
   2. After any edit, run this review again: the edit changes the token.
-  3. Record the result: memoria ack billing/design.md --token mrv3.<token> --reviewer <your name> --note "<why>"
+  3. Record the result: memoria ack billing/design.md --token mrv3.<token> --reviewer <you> --note "<why>"
 ```
 
 4. Record the result with an explicit reviewer and a note that states the fact you checked:
@@ -631,7 +631,7 @@ How to read:
 Next:
   1. Read the whole document and the listed inputs, then the rest of the scope; edit deploy/runbook.md if it is wrong.
   2. After any edit, run this review again: the edit changes the token.
-  3. Record the result: memoria ack deploy/runbook.md --token mrv3.<token> --reviewer <your name> --note "<why>"
+  3. Record the result: memoria ack deploy/runbook.md --token mrv3.<token> --reviewer <you> --note "<why>"
 ```
 
 The `release` pattern `*.sh` already matches the new script, so the change line says `section "release" describes it`.
@@ -722,7 +722,7 @@ How to read:
 Next:
   1. Read the whole document and the listed inputs, then the rest of the scope; edit deploy/runbook.md if it is wrong.
   2. After any edit, run this review again: the edit changes the token.
-  3. Record the result: memoria ack deploy/runbook.md --token mrv3.<token> --reviewer <your name> --note "<why>"
+  3. Record the result: memoria ack deploy/runbook.md --token mrv3.<token> --reviewer <you> --note "<why>"
 ```
 
 The reason appears in the review. No source changed, so no section is suggested.

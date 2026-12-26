@@ -229,23 +229,32 @@ pub fn run_stop(
     let Some(root) = resolved_root else {
         return RunnerResult::Silent;
     };
+    // One session can work in several repositories, so each message names its
+    // project. A long folder name must not push the command out.
+    let name: String = root
+        .rsplit(['/', '\\'])
+        .find(|part| !part.is_empty())
+        .unwrap_or(root)
+        .chars()
+        .take(60)
+        .collect();
     let output = match process.run_summary(root, STATUS_DEADLINE_MS, STATUS_STDOUT_LIMIT) {
         Ok(output) => output,
         Err(_) => {
-            return RunnerResult::Message(bounded(
-                "Memoria could not inspect this project. Run `memoria status` to see the documentation state.".into(),
-            ));
+            return RunnerResult::Message(bounded(format!(
+                "Memoria could not inspect {name}. Run `memoria status` there to see the documentation state."
+            )));
         }
     };
     if output.timed_out {
-        return RunnerResult::Message(bounded(
-            "Memoria did not finish its documentation inspection in time. Run `memoria status` when convenient.".into(),
-        ));
+        return RunnerResult::Message(bounded(format!(
+            "Memoria did not finish its documentation inspection of {name} in time. Run `memoria status` when convenient."
+        )));
     }
     // A summary larger than the limit finished in time: it is not a timeout.
     if output.output_truncated {
         return RunnerResult::Message(bounded(format!(
-            "Memoria's status summary was larger than the {} KiB hook limit. Run `memoria status` to see the documentation state.",
+            "Memoria's status summary of {name} was larger than the {} KiB hook limit. Run `memoria status` to see the documentation state.",
             STATUS_STDOUT_LIMIT / 1024
         )));
     }
@@ -253,19 +262,19 @@ pub fn run_stop(
     let Some(summary) = parse_summary(&text) else {
         let code = first_diagnostic_code(&text).unwrap_or_else(|| "status_failed".to_string());
         return RunnerResult::Message(bounded(format!(
-            "Memoria status failed ({code}). Run `memoria status` to see the diagnostic."
+            "Memoria status failed in {name} ({code}). Run `memoria status` to see the diagnostic."
         )));
     };
     let due = summary.pending + summary.never_reviewed;
     if due > 0 || summary.waiting > 0 || summary.open_invalidations > 0 {
         return RunnerResult::Message(bounded(format!(
-            "Memoria: {due} document(s) need review, {} waiting, {} open invalidation(s). Run `memoria review`.",
+            "Memoria: {due} document(s) need review in {name}, {} waiting, {} open invalidation(s). Run `memoria review`.",
             summary.waiting, summary.open_invalidations
         )));
     }
     if summary.guidance_changed > 0 {
         return RunnerResult::Message(bounded(format!(
-            "Memoria: documentation guidance changed for {} reviewed document(s); byte freshness is separate. Assess it: `memoria guidance --changed`.",
+            "Memoria: documentation guidance changed for {} reviewed document(s) in {name}; byte freshness is separate. Assess it: `memoria guidance --changed`.",
             summary.guidance_changed
         )));
     }
@@ -396,6 +405,13 @@ mod tests {
         assert!(text.contains("3 document(s) need review"), "{text}");
         assert!(text.contains("memoria review"), "{text}");
         assert!(text.len() <= MAX_MESSAGE_BYTES);
+        // The message names its project, also when the name is very long.
+        assert!(text.contains(" in work, "), "{text}");
+        let long = format!("/{}/{}", "a".repeat(300), "b".repeat(600));
+        let RunnerResult::Message(text) = run_stop(&ok(&due), 1, &event(), Some(&long)) else {
+            panic!("a message")
+        };
+        assert!(text.ends_with("Run `memoria review`."), "{text}");
     }
 
     #[test]

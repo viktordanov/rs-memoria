@@ -186,7 +186,7 @@ How to read:
 Next:
   1. Read the whole document and the listed inputs; edit billing/design.md if it is wrong.
   2. After any edit, run this review again: the edit changes the token.
-  3. Record the result: memoria ack billing/design.md --token mrv3.<token> --reviewer <your name> --note "<why>"
+  3. Record the result: memoria ack billing/design.md --token mrv3.<token> --reviewer <you> --note "<why>"
 ```
 
 This page shows the hunk as a diff. The CLI prints the same lines indented under the change that they belong to.

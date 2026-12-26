@@ -495,7 +495,7 @@ pub fn manifest(m: &ReviewManifest, details: bool, evidence: &[Detail]) -> Strin
     // 9. Next.
     let _ = writeln!(
         out,
-        "Next:\n  1. Read the whole document and the listed inputs{rest}; edit {doc} if it is wrong.\n  2. After any edit, run this review again: the edit changes the token.\n  3. Record the result: memoria ack {quoted} --token {token} --reviewer <your name> --note \"<why>\"",
+        "Next:\n  1. Read the whole document and the listed inputs{rest}; edit {doc} if it is wrong.\n  2. After any edit, run this review again: the edit changes the token.\n  3. Record the result: memoria ack {quoted} --token {token} --reviewer <you> --note \"<why>\"",
         doc = m.document,
         quoted = memoria_application::usecases::save_artifact::shell_quote(m.document.as_str()),
         token = m.token,

@@ -140,7 +140,7 @@ Before you add or remove a link to a document in a subfolder, run `memoria statu
 
 ## Record
 
-1. Run `memoria ack <DOCUMENT> --token <token> --reviewer <your name> --note "<what you verified>"`. The review printed the token.
+1. Run `memoria ack <DOCUMENT> --token <token> --reviewer <you> --note "<what you verified>"`. The review printed the token.
 2. Use your own name or role as the reviewer, such as the name of your agent. Do not ask the owner for one, and do not use the owner's name for a review that you did.
 3. Generic notes such as `looks good` are refused. State what you compared.
 4. `ack` records whether the document changed, and prints how many documents are left with the next command. An assigned reviewer stops here and reports the result to the coordinator.

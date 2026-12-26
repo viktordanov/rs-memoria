@@ -450,7 +450,7 @@ How to read:
 Next:
   1. Read the whole document and the listed inputs; edit src/auth/README.md if it is wrong.
   2. After any edit, run this review again: the edit changes the token.
-  3. Record the result: memoria ack src/auth/README.md --token mrv3.<token> --reviewer <your name> --note "<why>"
+  3. Record the result: memoria ack src/auth/README.md --token mrv3.<token> --reviewer <you> --note "<why>"
 ```
 
 The `Downstream:` line names the guide. The README review decides what the guide receives.
@@ -542,7 +542,7 @@ How to read:
 Next:
   1. Read the whole document and the listed inputs; edit docs/guide.md if it is wrong.
   2. After any edit, run this review again: the edit changes the token.
-  3. Record the result: memoria ack docs/guide.md --token mrv3.<token> --reviewer <your name> --note "<why>"
+  3. Record the result: memoria ack docs/guide.md --token mrv3.<token> --reviewer <you> --note "<why>"
 ```
 
 The mode is `full baseline` with `imports_changed`. The reviewer reads the whole guide, not only the new summary.

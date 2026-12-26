@@ -296,7 +296,7 @@ How to read:
 Next:
   1. Read the whole document and the listed inputs; edit services/api/README.md if it is wrong.
   2. After any edit, run this review again: the edit changes the token.
-  3. Record the result: memoria ack services/api/README.md --token mrv3.<token> --reviewer <your name> --note "<why>"
+  3. Record the result: memoria ack services/api/README.md --token mrv3.<token> --reviewer <you> --note "<why>"
 ```
 
 The `Downstream:` line names the root README, which imports the summary.
@@ -446,7 +446,7 @@ How to read:
 Next:
   1. Read the whole document and the listed inputs, then the rest of the scope; edit README.md if it is wrong.
   2. After any edit, run this review again: the edit changes the token.
-  3. Record the result: memoria ack README.md --token mrv3.<token> --reviewer <your name> --note "<why>"
+  3. Record the result: memoria ack README.md --token mrv3.<token> --reviewer <you> --note "<why>"
 ```
 
 The mode is `full baseline` with the reason `imports_changed`. Read the whole root README again, not only the new summary.
@@ -553,7 +553,7 @@ How to read:
 Next:
   1. Read the whole document and the listed inputs, then the rest of the scope; edit services/web/README.md if it is wrong.
   2. After any edit, run this review again: the edit changes the token.
-  3. Record the result: memoria ack services/web/README.md --token mrv3.<token> --reviewer <your name> --note "<why>"
+  3. Record the result: memoria ack services/web/README.md --token mrv3.<token> --reviewer <you> --note "<why>"
 ```
 
 The `Read:` list names only the README, because no source changed. To apply the new rule, also read `services/web/src/cart.ts`. It reads `API_URL`.

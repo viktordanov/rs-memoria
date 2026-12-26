@@ -41,14 +41,25 @@ Update the executable in CI before you use this version locally. It calls a docu
 - A failing `memoria check` prints one line for each pending document, then the next command. Before, it printed every hash of every changed file as an error. JSON holds the causes once, in `data.pending`, and adds `data.next_action`.
 - A passing `check` says when `memoria.lock` is not committed, because CI reads only the committed file.
 - `ack` no longer suggests `--cover` after a large review. `--verbose` still does.
-
 - JSON output leaves advisory hints out, as human output already did. `--verbose` and `memoria lint` return them, and `hints_omitted` counts what was left out. In a project with many links these hints were most of every response, and they pushed the `Stop` hook over its size limit. If a script reads hints from JSON, add `--verbose`.
+- Each `Stop` hook message names its project, because one session can work in several repositories.
+
+### Merges and sandboxes
+
+- `memoria state merge-driver` merges `memoria.lock` by document, so two branches that both recorded reviews no longer conflict on it. Register it once in each clone: [Git settings](docs/state.md#7-git-settings). The merge button on GitHub does not run merge drivers.
+- `memoria state inspect --file` prints no temporary path, so `git diff` can show `memoria.lock` as text. The same page has the setting, and the steps to recover a conflict without the driver.
+- `ack`, `invalidate`, `render`, and `init --apply` need no write access to `.git`, so they work in a sandbox that protects it.
+
+### Clearer answers
+
+- `check`, `ack`, and the human review warn about review inputs that Git does not track, and name the ways out. A clean checkout does not have those files, so CI could fail on a review that is current locally.
+- `memoria review --save` creates a missing folder, with mode 0700.
+- A refused note or reason names its length and the limit. A document that waits for another names the command that ends the wait.
 
 ### Development
 
 - The setup Action reads the HTTP status before the exit status of `curl`. A server error with a long error page is now retried, up to four attempts with growing pauses, and a missing release asset is named as missing.
 - The infrastructure tests compile on macOS again.
-
 - A push or pull request that changes only the landing page in `site/` runs no Acceptance or Setup Action job. `site/` changes alongside documentation still run the documentation job, and alongside code the full build.
 
 ## 0.9.2 - 2026-10-11
