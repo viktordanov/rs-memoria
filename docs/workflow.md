@@ -552,7 +552,7 @@ It does not start a prose review.
 
 ## Agent guidance and state recovery
 
-The [Memoria skill](../skills/memoria/SKILL.md) gives agents the review procedure in five stages, with four reference files that load on demand.
+The [Memoria skill](../skills/memoria/SKILL.md) gives agents the review procedure in four stages, with four reference files that load on demand.
 The executable embeds all five files at build time.
 The [agent integrations guide](agents.md) describes skill scopes, the lifecycle, and the optional `Stop` hook.
 

@@ -84,6 +84,8 @@ Each import entry also names the provider and export identifier.
 The constructor sorts these entries and rejects duplicate identities.
 
 The manifest comparison separates document changes from changes to files, imports, or policy.
+A policy difference alone changes no input, because a rule that adds or removes a source already shows in the files.
+It stays in the comparison, so an acknowledgement still refuses a review that was read under other rules.
 The canonical encoder gives these values a stable byte representation.
 The application requests hashes from its hasher port.
 The domain itself does not calculate XXH3-64 hashes.

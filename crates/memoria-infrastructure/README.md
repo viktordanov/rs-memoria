@@ -205,7 +205,7 @@ Source evidence: [markdown.rs](src/markdown.rs).
 ## Skill installation has its own transaction
 
 An agent skill is a set of instruction files for an agent.
-The installer stores the four Memoria skill files and their management record in one flat package directory.
+The installer stores the five Memoria skill files and their management record in one flat package directory.
 The record hashes every file. A package is current only when its version, its names, and every file's bytes match.
 An upgrade names the files that the previous record listed, so a smaller older package upgrades cleanly.
 

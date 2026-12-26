@@ -301,7 +301,7 @@ Mark a section, and Memoria suggests it when a file that it maps changes:
 <!-- /memoria:section -->
 ```
 
-`files` takes paths, glob patterns such as `src/auth/**`, and `!` exclusions, so a section can describe a kind of file instead of a fixed list. Check what each section matches with `memoria status --explain <DOCUMENT>`. The suggestion is advice and nothing more: it never narrows what an acknowledgement checks, and the whole-document pass is always part of the review. Anything Memoria cannot account for, such as a new file, a rename, a changed handoff, a changed mapping, a changed policy, or an unverifiable baseline, falls back to the full scope with the reason written out.
+`files` takes paths, glob patterns such as `src/auth/**`, and `!` exclusions, so a section can describe a kind of file instead of a fixed list. Check what each section matches with `memoria status --explain <DOCUMENT>`. The suggestion is advice and nothing more: it never narrows what an acknowledgement checks, and the whole-document pass is always part of the review. Anything Memoria cannot account for, such as a new file, a rename, a changed handoff, a changed mapping, or an unverifiable baseline, falls back to the full scope with the reason written out.
 
 ### Share one summary between documents
 
@@ -629,7 +629,7 @@ They compare output, exit statuses, and stored files.
 The sample repositories stay outside this project documentation scope.
 <!-- /memoria:import -->
 
-The root README covers the contributor instructions, the root build files, the license, the source skill and its reference files, the build and acceptance scripts, the setup Action and its fixtures, the CI workflows, and `.gitattributes` — where the `/memoria.lock binary` rule keeps Git from merging or converting the state file. The configuration excludes `tests/fixtures/**` because those files represent other repositories.
+The root README covers the contributor instructions, the root build files, the license, the source skill and its reference files, the build and acceptance scripts, the setup Action and its fixtures, the CI workflows, and `.gitattributes`, whose rule for `memoria.lock` selects the merge driver and the readable diff. Both work after you [register them in your clone](docs/state.md#7-git-settings). The configuration excludes `tests/fixtures/**` because those files represent other repositories.
 
 <details>
 <summary>Development checks</summary>

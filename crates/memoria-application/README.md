@@ -111,11 +111,15 @@ An invalidation is an explicit review request with a recorded reason.
 
 The acknowledgement path has five stages:
 
-1. Argument validation accepts the reviewer, result, note, and an optional token. Without `--token`, the token comes from the integrity-checked artifact.
-2. Artifact validation examines the schema, limits, and digest before the write lock. A full export also validates its content hashes, recomputes its guidance digest from the captured entries, and checks its self-contained token.
+1. Argument validation accepts the reviewer, the note, an optional result, and a token, a saved artifact, or both.
+2. The artifact comes next, before the write lock. With only a token, `current_artifact` rebuilds the review from the repository and refuses a token that differs. A saved artifact is examined for its schema, limits, and digest. A full export also validates its content hashes, recomputes its guidance digest from the captured entries, and checks its self-contained token.
 3. Under the write lock, a snapshot rebuilds the complete input manifest and the complete review context, then recomputes the token.
 4. The domain transition compares the revision and covered invalidations.
 5. A final rebuild and token recomputation precede the state save through `StateStore`. The record stores the handed-off folders of this final snapshot as its coverage evidence.
+
+The result comes from the bytes of the document, so it cannot contradict them.
+Equal bytes give `no-update`, and other bytes give `updated`.
+The reviewer's `--result` decides only where the bytes cannot: for a first review, and when nothing but a rendered import changed.
 
 Stage 3 never validates only the suggested reads, the suggested sections, or
 the changed files. A small artifact narrows the reading list. It never narrows

@@ -90,20 +90,20 @@ An invalidation requests a review with an explicit reason, even without a file c
 | [handoffs.rs](integration/handoffs.rs) | The backbone rule: the `auth/` before and after, changes A–G of the worked example, hints, waiting, and fan-out |
 | [documents.rs](integration/documents.rs) | Discovery: every marker line shape, name variants, selection, encoding, symlinks, and nested repositories. Every command on an opted-in document, including the document count of a passing check |
 | [document_reviews.rs](integration/document_reviews.rs) | Sections over scope, relationships, bounded downstream lists, full exports, and render convergence |
-| [save_ack.rs](integration/save_ack.rs) | `review --save` destinations, bytes, mode, collisions, and `ack` without a token |
+| [save_ack.rs](integration/save_ack.rs) | `review --save` destinations, bytes, mode, and collisions. `ack` with a printed token or an artifact, and the result that the bytes decide |
 | [upgrade.rs](integration/upgrade.rs) | Configuration version 3 and projects acknowledged by the real Memoria 0.6.0 |
 | [review_context.rs](integration/review_context.rs) | Saved export views, P1 fallback, and verified historical coverage |
 | [coverage_resume.rs](integration/coverage_resume.rs) | `ack --cover` after a dirty acknowledgement, refusals that write nothing, the two-line notice when the history budget ends, rounds past one budget, and an artifact saved before the cover |
 | [git_batching.rs](integration/git_batching.rs) | Batched Git object reads: process counts from a logging `git` on `PATH`, unusual file names, replaced, missing, and promisor objects, filters that never run, and raw-byte dirtiness |
 | [sections.rs](integration/sections.rs) | Advisory mappings, section guide markers and bounds, review mode, fallback reasons, and snapshot safety |
 | [section_patterns.rs](integration/section_patterns.rs) | Section `files` patterns and `!` exclusions: effective-scope expansion, added, deleted, and renamed matches, changed-only reads, identity with literal lists, lint-only empty-match hints, invalid tokens, and the full-baseline reading lines |
-| [configuration.rs](integration/configuration.rs) | Supported settings, section guide registration rules, `ignore` and `include` pattern meaning on the shared glob engine, and explicit configuration errors |
+| [configuration.rs](integration/configuration.rs) | Supported settings, section guide registration rules, `ignore` and `include` pattern meaning on the shared glob engine, explicit configuration errors, and the `lint` hint for a named file that no document covers |
 | [packets.rs](integration/packets.rs) | Artifact transport, limits, integrity, replay, and concurrency |
 | [parallel.rs](integration/parallel.rs) | Independent reviewers in one checkout: simultaneous acknowledgements, shared sources, import waiting, competing reviewers, the lock wait, and worktree integration |
 | [quiet_output.rs](integration/quiet_output.rs) | Default human output on stdout and stderr together: hints and progress only on request, review hunks, `explain` next steps, the guidance assessment, and the warning for untracked inputs |
 | [edges.rs](integration/edges.rs) | Discovery, paths, configuration, and corrupt state |
 | [portability.rs](integration/portability.rs) | Host rules against repository policy, and clean clones |
-| [guidance.rs](integration/guidance.rs) | Setup preview, guidance visibility, advisory behavior, section guide layers, and the agent-instructions cookbook run |
+| [guidance.rs](integration/guidance.rs) | Setup preview and its proposals, guidance visibility, advisory behavior, section guide layers, the agent-instructions cookbook run, and the one-guide example of `docs/workflow.md` |
 | `cookbook_readme_tree.rs`, `cookbook_beside_code.rs`, `cookbook_central_docs.rs`, `cookbook_project_model.rs` | One real run of each cookbook fixture, compared block by block with its page. The beside-code run also checks the root README's "CLI at a glance" output, where each review hunk is a `diff` block without the CLI's indent |
 | [usability.rs](integration/usability.rs) | Completions, reviewer identity, freshness explanations, state comparisons, and human guidance cues |
 | [state_format.rs](integration/state_format.rs) | Frozen lock vectors, corruption, limits, and inspection |
