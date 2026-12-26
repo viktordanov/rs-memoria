@@ -3,7 +3,10 @@
 //! Every view stays well under 1,000 tokens. Links name this executable's
 //! own release, so they always match the installed behavior.
 
-use memoria_application::usecases::onboard::{ProjectState, Setup};
+use std::cmp::Ordering;
+
+use memoria_application::usecases::github_workflow::compare_versions;
+use memoria_application::usecases::onboard::{ProjectState, Setup, Workflow};
 
 use super::cli::OnboardTopic;
 
@@ -143,16 +146,7 @@ fn project_rows(project: &ProjectState) -> String {
             "not installed",
             Some("memoria integrations github install"),
         ),
-        Some(workflow) if workflow.state == "outdated" => row(
-            "CI check",
-            &format!("{} · outdated", workflow.path),
-            Some("memoria integrations github upgrade"),
-        ),
-        Some(workflow) => row(
-            "CI check",
-            &format!("{} · {}", workflow.path, workflow.state),
-            None,
-        ),
+        Some(workflow) => ci_row(workflow),
         None => row(
             "CI check",
             "unknown",
@@ -160,6 +154,29 @@ fn project_rows(project: &ProjectState) -> String {
         ),
     });
     out
+}
+
+/// The row of an existing workflow. It names the version that CI installs
+/// when it is not this one, because the two can disagree about a document.
+fn ci_row(workflow: &Workflow) -> String {
+    let gap = workflow
+        .version
+        .as_deref()
+        .map(|version| (version, compare_versions(version, VERSION)))
+        .filter(|(_, order)| *order != Ordering::Equal);
+    let state = match (workflow.state.as_str(), gap) {
+        // Memoria never overwrites an edited workflow. Nothing is broken.
+        ("modified", _) => "customized, kept",
+        // The installer calls every difference from its own plan outdated.
+        ("outdated", Some((_, Ordering::Greater))) => "ahead of this version",
+        (state, _) => state,
+    };
+    let mut value = format!("{} · {state}", workflow.path);
+    if let Some((version, _)) = gap {
+        value.push_str(&format!(" · CI runs {version}, this is {VERSION}"));
+    }
+    let action = (state == "outdated").then_some("memoria integrations github upgrade");
+    row("CI check", &value, action)
 }
 
 fn next_step(project: &ProjectState) -> String {
@@ -296,6 +313,7 @@ mod tests {
             workflow: Some(Workflow {
                 path: ".github/workflows/memoria.yml".into(),
                 state: "current".into(),
+                version: Some(VERSION.into()),
             }),
         }
     }
@@ -355,6 +373,45 @@ mod tests {
         let text = hub(Some(&project(Setup::Missing { root_readme: true })), None);
         assert!(!text.contains("Write the root README.md"), "{text}");
         assert!(text.contains("  1. memoria init "), "{text}");
+    }
+
+    #[test]
+    fn the_ci_row_names_a_version_gap_and_a_customized_workflow() {
+        let ci = |state: &str, version: Option<&str>| {
+            ci_row(&Workflow {
+                path: "ci.yml".into(),
+                state: state.into(),
+                version: version.map(str::to_string),
+            })
+        };
+        assert_eq!(
+            ci("current", Some(VERSION)),
+            "  CI check      ci.yml · current\n"
+        );
+        assert_eq!(
+            ci("modified", Some("0.7.0")),
+            format!(
+                "  CI check      ci.yml · customized, kept · CI runs 0.7.0, this is {VERSION}\n"
+            )
+        );
+        // The recorded value is gone from the file, so no version is claimed.
+        assert_eq!(
+            ci("modified", None),
+            "  CI check      ci.yml · customized, kept\n"
+        );
+        assert_eq!(
+            ci("outdated", Some("0.7.0")),
+            format!(
+                "  CI check      ci.yml · outdated · CI runs 0.7.0, this is {VERSION} → memoria integrations github upgrade\n"
+            )
+        );
+        // `upgrade` refuses a downgrade, so the row does not offer it.
+        assert_eq!(
+            ci("outdated", Some("99.0.0")),
+            format!(
+                "  CI check      ci.yml · ahead of this version · CI runs 99.0.0, this is {VERSION}\n"
+            )
+        );
     }
 
     #[test]

@@ -826,6 +826,10 @@ pub struct WorkflowPlan {
     pub installed_action_ref: Option<String>,
     pub installed_runner: Option<String>,
     pub installed_template: Option<u64>,
+    /// The Memoria version that the workflow file itself installs. The same
+    /// as `installed_version`, except after a manual edit that removed the
+    /// recorded value: then only a reader of the file can tell.
+    pub ci_version: Option<String>,
     /// The values the proposed plan would record.
     pub desired_version: String,
     pub desired_action_ref: String,

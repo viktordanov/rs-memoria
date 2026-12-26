@@ -42,6 +42,9 @@ pub struct Workflow {
     pub path: String,
     /// The installer's state, for example `absent`, `current`, or `outdated`.
     pub state: String,
+    /// The Memoria version that CI installs, when the workflow still holds
+    /// the value that Memoria wrote.
+    pub version: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -103,6 +106,7 @@ impl ProjectState {
                     Some(workflow) => DetailMap::default()
                         .text("path", workflow.path.clone())
                         .text("state", workflow.state.clone())
+                        .with("version", Detail::option_text(workflow.version.clone()))
                         .build(),
                     None => Detail::Null,
                 },
@@ -189,6 +193,7 @@ pub fn run(services: &Services<'_>) -> Result<Outcome<ProjectState>, AppError> {
     .map(|outcome| Workflow {
         path: outcome.data.plan.path.clone(),
         state: outcome.data.plan.state.clone(),
+        version: outcome.data.plan.ci_version.clone(),
     });
     Ok(Outcome::new(
         ProjectState {

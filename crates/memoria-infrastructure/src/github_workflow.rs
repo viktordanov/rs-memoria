@@ -92,6 +92,12 @@ fn conflict(code: &'static str, message: impl Into<String>, paths: Vec<String>) 
 // Template
 // ---------------------------------------------------------------------------
 
+/// The Action input that selects the Memoria version, as every template
+/// writes it.
+fn version_input(version: &str) -> String {
+    format!("version: '{version}'")
+}
+
 /// Render the consumer workflow for one set of recorded parameters.
 ///
 /// The result is deterministic UTF-8 with line feeds only.
@@ -99,6 +105,7 @@ pub fn render(template: u64, runner: &str, action_ref: &str, version: &str) -> O
     if template != TEMPLATE_VERSION {
         return None;
     }
+    let version = version_input(version);
     Some(format!(
         "# This workflow is managed by Memoria.\n\
          # Change it with `memoria integrations github upgrade --apply`.\n\
@@ -119,7 +126,7 @@ pub fn render(template: u64, runner: &str, action_ref: &str, version: &str) -> O
          \x20       id: memoria\n\
          \x20       uses: {ACTION_REPOSITORY}@{action_ref}\n\
          \x20       with:\n\
-         \x20         version: '{version}'\n\
+         \x20         {version}\n\
          \x20     - run: memoria --version\n\
          \x20     - run: memoria check\n"
     ))
@@ -273,6 +280,18 @@ struct Observed {
     record_problem: Option<String>,
     siblings: Vec<String>,
     intent: Option<IntentState>,
+}
+
+impl Observed {
+    /// The recorded version, while the workflow still holds the exact input
+    /// that installs it. An edited file is not parsed.
+    fn ci_version(&self) -> Option<String> {
+        let version = &self.record.as_ref()?.binary_version;
+        let input = version_input(version);
+        String::from_utf8_lossy(self.workflow.as_ref()?)
+            .contains(&input)
+            .then(|| version.clone())
+    }
 }
 
 /// What the private intent path holds.
@@ -625,6 +644,7 @@ impl<'a> FsWorkflowStore<'a> {
             installed_action_ref: observed.record.as_ref().map(|r| r.action_ref.clone()),
             installed_runner: observed.record.as_ref().map(|r| r.runner.clone()),
             installed_template: observed.record.as_ref().map(|r| r.template_version),
+            ci_version: observed.ci_version(),
             desired_version: version,
             desired_action_ref: action_ref,
             desired_runner: runner,

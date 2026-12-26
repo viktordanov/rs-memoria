@@ -69,6 +69,58 @@ fn a_preview_writes_nothing_and_names_its_apply_command() {
     assert!(!project.root.join(".git/memoria/github").exists());
 }
 
+/// The hub tells an edited workflow from a broken one, and names the version
+/// that CI installs when it is not this executable's own.
+#[test]
+fn onboard_names_the_ci_version_and_keeps_a_customized_workflow() {
+    let project = initialized();
+    let hub = |project: &Project| {
+        let output = project.run(&["onboard"]);
+        assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+        stdout(&output)
+    };
+    let (code, value) = project.json(&[
+        "integrations",
+        "github",
+        "install",
+        "--version",
+        "0.7.0",
+        "--apply",
+    ]);
+    assert_eq!(code, 0, "{value:?}");
+    let own = env!("CARGO_PKG_VERSION");
+    let gap = format!("CI runs 0.7.0, this is {own}");
+    let text = hub(&project);
+    assert!(
+        text.contains(&format!("{WORKFLOW} · outdated · {gap}")),
+        "{text}"
+    );
+
+    // An unrelated edit keeps the recorded version readable.
+    project.append(WORKFLOW, "      - run: echo done\n");
+    let text = hub(&project);
+    assert!(
+        text.contains(&format!("{WORKFLOW} · customized, kept · {gap}\n")),
+        "{text}"
+    );
+
+    // An edit of the version itself leaves nothing that Memoria can claim.
+    let edited = project
+        .read_string(WORKFLOW)
+        .replace("version: '0.7.0'", "version: '0.8.0'");
+    project.write(WORKFLOW, edited);
+    let text = hub(&project);
+    assert!(
+        text.contains(&format!("{WORKFLOW} · customized, kept\n")),
+        "{text}"
+    );
+    let (_, value) = project.json(&["onboard"]);
+    assert_eq!(
+        get(&value, &["data", "project", "workflow", "version"]),
+        &Json::Null
+    );
+}
+
 #[test]
 fn a_preview_states_that_publication_was_not_verified() {
     let project = Project::seed();
