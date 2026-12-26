@@ -216,6 +216,7 @@ fn the_beside_code_cookbook_matches_a_real_run() {
         "deploy/rollback.sh",
         "#!/bin/sh\n# Return the server to the previous release.\nset -eu\nscp ledger.prev ledger.example.com:/srv/ledger/ledger\n",
     );
+    project.git(&["add", "deploy/rollback.sh"]);
     captured.push(("plan-rollback", cookbook_run(&project, &["review"])));
     assert_eq!(
         project.pending(),

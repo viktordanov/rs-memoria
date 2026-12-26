@@ -203,6 +203,8 @@ It returns the errors with the partial report instead of hiding them.
 `guidance::run_changed` is the guidance assessment.
 It lists the reviewed documents whose guidance digest differs from their record, grouped by the old and the new digest.
 It writes nothing, and the plan reports the same count as `guidance_assessment`.
+`untracked` builds the `inputs_untracked` warning for `check`, `ack`, and the human review.
+`prepare_review` returns that warning beside the artifact in `ReviewDisplay`, so the artifact never contains it.
 A guidance change never becomes a pending cause.
 Effective guidance holds the project entries, then one `section` entry for each registered section guide that the document's sections name, sorted by path.
 The snapshot reads registered guides in both collection passes and reserves them before selection, so a guide is never a source.

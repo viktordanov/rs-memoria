@@ -596,7 +596,7 @@ The `release` section now maps the pattern `*.sh`. The literal path `deploy.sh` 
 
 ![A literal path breaks when its file is renamed, and a pattern follows renamed and new files: files="*.sh" matches release.sh and the new rollback.sh with no edit.](section-pattern.svg)
 
-1. Run `memoria review`:
+1. Run `git add deploy/rollback.sh`, then `memoria review`. Memoria also reviews a file that Git does not track, but a clean checkout does not have it, so the review and `memoria check` print a warning until you add it.
 
 <!-- cookbook-output: plan-rollback -->
 ```text

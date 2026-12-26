@@ -23,6 +23,7 @@ pub mod save_artifact;
 pub mod state_diff;
 pub mod state_inspect;
 pub mod status;
+mod untracked;
 
 use memoria_domain::{DocumentId, DocumentStatus, InputChange, ManifestDiff, PendingCause};
 

@@ -474,7 +474,7 @@ fn run(cli: &Cli) -> Result<CommandOutput, AppError> {
             details,
         } => {
             // Hunks are human context only; JSON keeps the artifact unchanged.
-            let (mut outcome, evidence) = usecases::prepare_review::run_with_evidence(
+            let (mut outcome, display) = usecases::prepare_review::run_with_display(
                 &services,
                 document,
                 *max_bytes,
@@ -513,11 +513,13 @@ fn run(cli: &Cli) -> Result<CommandOutput, AppError> {
                         .map_err(encode_failure)?;
                     (
                         manifest.to_detail(),
-                        presentation::review::manifest(manifest, *details, &evidence),
+                        presentation::review::manifest(manifest, *details, &display.evidence),
                         encoded,
                     )
                 }
             };
+            // The artifact is encoded, so what follows is for the reader only.
+            outcome.diagnostics.extend(display.untracked);
             if let Some(destination) = save {
                 // The artifact is already encoded under the hard limits, so a
                 // limit refusal never reaches the destination.
@@ -540,7 +542,8 @@ fn run(cli: &Cli) -> Result<CommandOutput, AppError> {
                     &encoded,
                 )?;
                 let requirements = outcome.data.requirements();
-                let view = presentation::review::manifest(requirements, *details, &evidence);
+                let view =
+                    presentation::review::manifest(requirements, *details, &display.evidence);
                 let human = format!(
                     "{view}Saved: {}\nAcknowledge after your review: {}\n",
                     receipt.path, receipt.ack_command

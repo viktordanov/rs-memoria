@@ -122,6 +122,11 @@ pub fn run(services: &Services<'_>) -> Result<Outcome<CheckReport>, AppError> {
             ),
         );
     }
+    diagnostics.extend(super::untracked::warning(
+        services,
+        &snapshot,
+        snapshot.manifests.keys(),
+    ));
     let report = CheckReport {
         documents: snapshot.collected.documents.len() as u64,
         readmes: super::status::DocumentCounts::of(&snapshot).readmes,

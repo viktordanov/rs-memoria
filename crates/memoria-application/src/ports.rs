@@ -64,6 +64,8 @@ pub trait ProjectFiles {
 pub trait GitRepository {
     /// Tracked paths plus untracked, non-ignored paths, as raw bytes.
     fn eligible_paths(&self) -> Result<Vec<Vec<u8>>, AdapterError>;
+    /// The untracked, non-ignored part of [`Self::eligible_paths`].
+    fn untracked_paths(&self) -> Result<Vec<Vec<u8>>, AdapterError>;
     /// Paths with unmerged index entries.
     fn unmerged_paths(&self) -> Result<Vec<String>, AdapterError>;
     fn sparse_checkout_enabled(&self) -> Result<bool, AdapterError>;

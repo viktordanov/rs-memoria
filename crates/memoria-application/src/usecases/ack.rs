@@ -683,6 +683,7 @@ pub fn run(services: &Services<'_>, args: &AckArgs) -> Result<Outcome<AckReport>
         .as_ref()
         .map(|graph| memoria_domain::schedule(graph, &state, &recheck.manifests))
         .unwrap_or_default();
+    diagnostics.extend(super::untracked::warning(services, &recheck, [&document]));
     let coverage_stopped =
         (coverage.commit.is_none() && coverage.budget_ended).then_some(CoverageStopped {
             verified: coverage.verified,

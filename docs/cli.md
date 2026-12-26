@@ -183,6 +183,18 @@ Selection has four stages:
 3. Root rules apply before sidecar rules, with nearer scopes last.
 4. Discovery turns selected Markdown with a marker into opted-in documents, and each remaining source joins the scope of every document that covers it.
 
+An untracked file is an input, so that a review does not miss a file that somebody forgot to add.
+A clean checkout does not have that file, so a review that is current here can be pending in CI.
+`check`, the human view of `review <DOCUMENT>`, and `ack` therefore print the warning `inputs_untracked`.
+It gives the number of untracked inputs, the first ten paths, and the remedies:
+
+- Add the file with `git add`, if it belongs to the project.
+- Exclude it with a rule in `.gitignore` or `memoria.toml`, if nobody should commit it.
+- Exclude it in `.git/info/exclude`, if only you have it.
+
+An excluded file leaves the scope, so a review that covered it becomes pending once more.
+The warning changes no exit status, and the review artifact does not contain it.
+
 Within one scope, `ignore` rules apply before `include` rules.
 An include can restore a Memoria exclusion, but it cannot restore a Git exclusion.
 If Git ignores a tracked path, that file remains eligible.
@@ -1566,7 +1578,7 @@ imports_outdated navigation_disconnected missing_import_hint review_pending
 review_not_pending dependencies_pending document_not_found document_invalid
 document_encoding_invalid section_mapping_invalid section_guidance_invalid
 section_guidance_unregistered section_guidance_unused section_pattern_empty
-handoff_not_applied handoff_absent
+handoff_not_applied handoff_absent inputs_untracked
 save_requires_document save_destination_invalid save_destination_in_project
 save_name_exhausted save_failed packet_too_large max_bytes_invalid
 summary_invalid token_invalid token_mismatch reviewer_invalid result_invalid note_invalid

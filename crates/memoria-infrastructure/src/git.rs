@@ -266,6 +266,20 @@ impl GitCli {
         run_in(&self.root, &full, self.supervisor.as_deref())
     }
 
+    /// Run one NUL-separated `ls-files` listing and return its raw paths.
+    fn list_files(&self, args: &[&str]) -> Result<Vec<Vec<u8>>, AdapterError> {
+        let output = self.run(args)?;
+        if !output.status.success() {
+            return Err(failure(args, &output));
+        }
+        Ok(output
+            .stdout
+            .split(|b| *b == 0)
+            .filter(|p| !p.is_empty())
+            .map(|p| p.to_vec())
+            .collect())
+    }
+
     /// Whether `$GIT_DIR/info/attributes` (which `--attr-source` cannot
     /// override) could still attach a filter driver.
     fn info_attributes_declare_filters(&self) -> bool {
@@ -576,23 +590,17 @@ impl GitCli {
 
 impl GitRepository for GitCli {
     fn eligible_paths(&self) -> Result<Vec<Vec<u8>>, AdapterError> {
-        let args = [
+        self.list_files(&[
             "ls-files",
             "--cached",
             "--others",
             "--exclude-standard",
             "-z",
-        ];
-        let output = self.run(&args)?;
-        if !output.status.success() {
-            return Err(failure(&args, &output));
-        }
-        Ok(output
-            .stdout
-            .split(|b| *b == 0)
-            .filter(|p| !p.is_empty())
-            .map(|p| p.to_vec())
-            .collect())
+        ])
+    }
+
+    fn untracked_paths(&self) -> Result<Vec<Vec<u8>>, AdapterError> {
+        self.list_files(&["ls-files", "--others", "--exclude-standard", "-z"])
     }
 
     fn unmerged_paths(&self) -> Result<Vec<String>, AdapterError> {

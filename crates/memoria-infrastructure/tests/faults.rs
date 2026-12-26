@@ -89,6 +89,9 @@ impl GitRepository for MutatingGit<'_> {
         (self.mutate_on)(call);
         self.inner.eligible_paths()
     }
+    fn untracked_paths(&self) -> Result<Vec<Vec<u8>>, AdapterError> {
+        self.inner.untracked_paths()
+    }
     fn unmerged_paths(&self) -> Result<Vec<String>, AdapterError> {
         self.inner.unmerged_paths()
     }

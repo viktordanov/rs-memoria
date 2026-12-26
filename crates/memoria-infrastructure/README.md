@@ -28,6 +28,7 @@ Its writers compare expected content before replacement.
 ## Repository facts enter through adapters
 
 `GitCli` lists tracked files and untracked files that Git does not ignore.
+It can also list the untracked ones alone, for the warning about inputs that a clean checkout does not have.
 It also supplies Git context and worktree-private paths.
 It resolves the metadata directory with `--absolute-git-dir` and composes private paths itself.
 A linked worktree therefore gets its own metadata directory, and a symlinked one keeps its real location.

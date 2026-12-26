@@ -145,6 +145,10 @@ Then apply Memoria rules.
 Under this rule, a tracked file stays eligible even when it matches a Git ignore pattern.
 Use a Memoria ignore rule to exclude it.
 
+An untracked input makes a local result differ from a clean checkout.
+`check`, the human review, and `ack` must name such inputs and the ways to resolve them.
+The review artifact must not contain this warning, because it describes the checkout and not the reviewed content.
+
 This matters for committed generated code. Initialization must prompt the user or agent to review generated output, snapshots, and fixtures.
 
 Tests may be excluded. They must not be excluded by default without a project decision.

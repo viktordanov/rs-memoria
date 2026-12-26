@@ -134,23 +134,32 @@ pub fn run(
     max_bytes: Option<u64>,
     full: bool,
 ) -> Result<Outcome<Prepared>, AppError> {
-    run_with_evidence(services, raw_document, max_bytes, full, false).map(|(outcome, _)| outcome)
+    run_with_display(services, raw_document, max_bytes, full, false).map(|(outcome, _)| outcome)
 }
 
-/// [`run`], plus the change evidence for the human review view when
-/// `evidence` is set.
+/// What the human review view shows beside the artifact.
 ///
-/// The evidence comes from the same snapshot that produced the artifact, so
-/// the hunks a reviewer reads match the token. It is display context only:
-/// it never enters the artifact, and an evidence limit leaves it empty
-/// instead of failing the review.
-pub fn run_with_evidence(
+/// It comes from the same snapshot that produced the artifact, so the hunks
+/// a reviewer reads match the token. It never enters the artifact, whose
+/// schema is closed.
+#[derive(Debug, Clone, Default)]
+pub struct ReviewDisplay {
+    /// Change evidence. An evidence limit leaves it empty instead of failing
+    /// the review.
+    pub evidence: Vec<Detail>,
+    /// The warning for inputs that Git does not track.
+    pub untracked: Option<Diagnostic>,
+}
+
+/// [`run`], plus the context for the human review view when `display` is
+/// set.
+pub fn run_with_display(
     services: &Services<'_>,
     raw_document: &str,
     max_bytes: Option<u64>,
     full: bool,
-    evidence: bool,
-) -> Result<(Outcome<Prepared>, Vec<crate::error::Detail>), AppError> {
+    display: bool,
+) -> Result<(Outcome<Prepared>, ReviewDisplay), AppError> {
     let document = parse_document(raw_document)?;
     let limit = resolve_limit(max_bytes)?;
     let snapshot = snapshot::build(services)?;
@@ -185,16 +194,19 @@ pub fn run_with_evidence(
     } else {
         Prepared::Manifest(Box::new(requirements))
     };
-    let evidence = if evidence {
-        super::explain::change_evidence(services, &snapshot, &document)
-            .map(|found| found.evidence)
-            .unwrap_or_default()
+    let display = if display {
+        ReviewDisplay {
+            evidence: super::explain::change_evidence(services, &snapshot, &document)
+                .map(|found| found.evidence)
+                .unwrap_or_default(),
+            untracked: super::untracked::warning(services, &snapshot, [&document]),
+        }
     } else {
-        Vec::new()
+        ReviewDisplay::default()
     };
     Ok((
         Outcome::new(prepared, snapshot.non_error_diagnostics()),
-        evidence,
+        display,
     ))
 }
 

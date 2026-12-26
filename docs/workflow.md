@@ -226,6 +226,7 @@ The [rejection table](#resolve-a-rejected-acknowledgement) gives the next action
 The `check` command requires valid structure, current reviews, and current imported text.
 It changes no files, and it makes no LLM call.
 Navigation warnings and hints do not make it fail.
+Neither does `inputs_untracked`, but [resolve it](cli.md#selection-order) before you push: a clean checkout does not have those files, so the same check can fail in CI.
 
 1. Run `memoria review`.
 2. If another task remains, process it from [select the next action](#1-select-the-next-action).

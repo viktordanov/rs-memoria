@@ -601,3 +601,90 @@ fn json_leaves_hints_out_and_counts_them() {
         "lint exists to report hints"
     );
 }
+
+/// The `inputs_untracked` diagnostics of one JSON envelope.
+fn untracked(value: &Json) -> Vec<Json> {
+    match get(value, &["diagnostics"]) {
+        Json::Array(items) => items
+            .iter()
+            .filter(|d| get_str(d, &["code"]) == "inputs_untracked")
+            .cloned()
+            .collect(),
+        _ => Vec::new(),
+    }
+}
+
+#[test]
+fn untracked_inputs_are_named_with_their_remedies_and_stay_out_of_artifacts() {
+    let project = hinted();
+    assert_eq!(untracked(&project.json(&["check"]).1), Vec::<Json>::new());
+    project.write("a/shot.png", "image\n");
+    project.write("a/notes.txt", "notes\n");
+    let says_so = |output: &std::process::Output, count: &str| {
+        let err = stderr(output);
+        assert!(err.contains("warning [inputs_untracked]"), "{err}");
+        assert!(err.contains(count), "{err}");
+        for remedy in ["`git add`", "`.gitignore`", "`.git/info/exclude`"] {
+            assert!(err.contains(remedy), "{remedy}: {err}");
+        }
+    };
+    let two = "2 inputs are untracked in Git; a clean checkout will not see them.";
+
+    // `check` fails for the pending review and names the untracked cause.
+    let (code, value) = project.json(&["check"]);
+    assert_eq!(code, 1);
+    let found = untracked(&value);
+    assert_eq!(found.len(), 1);
+    assert_eq!(get_str(&found[0], &["severity"]), "warning");
+    assert_eq!(get_u64(&found[0], &["details", "count"]), 2);
+    assert_eq!(
+        strings(get(&found[0], &["details", "paths"])),
+        vec!["a/notes.txt", "a/shot.png"]
+    );
+    says_so(&project.run(&["check"]), two);
+
+    // The human review says it; the artifact does not, in either form.
+    says_so(&project.run(&["review", "a/README.md"]), two);
+    let artifact = project.run(&["review", "a/README.md", "--format", "json"]);
+    assert_eq!(untracked(&parse_json(&artifact.stdout)), Vec::<Json>::new());
+    let outside = tempfile::tempdir().unwrap();
+    let dir = outside.path().to_str().unwrap();
+    says_so(&project.run(&["review", "a/README.md", "--save", dir]), two);
+    let saved = std::fs::read_dir(outside.path())
+        .unwrap()
+        .next()
+        .unwrap()
+        .unwrap()
+        .path();
+    assert_eq!(std::fs::read(&saved).unwrap(), artifact.stdout);
+
+    // `ack` records the review and says it once more, and so does a passing
+    // `check`: the next clean checkout is where these inputs go missing.
+    let acked = project.run(&[
+        "ack",
+        "a/README.md",
+        "--packet",
+        saved.to_str().unwrap(),
+        "--reviewer",
+        "fixture",
+        "--result",
+        "no-update",
+        "--note",
+        "The page still describes this folder correctly.",
+    ]);
+    assert_eq!(acked.status.code(), Some(0), "{}", stderr(&acked));
+    says_so(&acked, two);
+    let passing = project.run(&["check"]);
+    assert_eq!(passing.status.code(), Some(0));
+    says_so(&passing, two);
+    // A document without untracked inputs has nothing to report.
+    project.append("README.md", "\nMore prose.\n");
+    assert_eq!(stderr(&project.run(&["review", "README.md"])), "");
+
+    // Each remedy ends the warning for its file.
+    project.git(&["add", "a/notes.txt"]);
+    let one = "1 input is untracked in Git; a clean checkout will not see it.";
+    says_so(&project.run(&["check"]), one);
+    project.write(".git/info/exclude", "shot.png\n");
+    assert_eq!(untracked(&project.json(&["check"]).1), Vec::<Json>::new());
+}
