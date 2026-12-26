@@ -730,7 +730,7 @@ fn still_running(pid: &str) -> bool {
 #[test]
 fn a_stalled_history_reader_ends_with_its_descendants_at_the_deadline() {
     // A Git wrapper starts a descendant and never answers. The historical
-    // reader runs in its own group, as the supervised per-object read did,
+    // reader runs in its own group, as the bounded per-object read does,
     // so the history deadline ends the descendant too.
     let p = simple(false);
     p.commit_all("matching reviewed bytes");

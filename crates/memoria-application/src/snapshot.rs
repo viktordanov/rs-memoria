@@ -34,9 +34,9 @@ pub const STATE_DIR: &str = ".memoria";
 /// Reserved prefix of the state writer's temporary file.
 pub const STATE_TEMP_PREFIX: &str = ".memoria.lock.tmp.";
 
-/// Exact integration paths that are agent context, never product inputs.
-/// They stay reserved whether or not an integration is installed, so hook
-/// installation cannot change documentation freshness.
+/// Exact paths that hold the configuration of an agent client, never product
+/// inputs. Versions up to 0.9.2 installed a `Stop` hook there, and its files
+/// can remain. They stay reserved, so an upgrade makes no document pending.
 pub const RESERVED_INTEGRATION_PATHS: &[&str] = &[
     ".codex/hooks.json",
     ".codex/config.toml",

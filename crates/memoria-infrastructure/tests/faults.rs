@@ -14,8 +14,8 @@ use memoria_infrastructure::fs::{
     AtomicFileWriter, FsProjectFiles, LockFileCoordinator, SystemClock,
 };
 use memoria_infrastructure::{
-    EnvAgentLocations, FsHookStore, FsPacketInput, FsSkillStore, GitCli, GixRepositoryIgnore,
-    JsonPacketCodec, LockStateInspector, LockStateStore, PulldownMarkdownCodec, Xxh3Hasher,
+    EnvAgentLocations, FsPacketInput, FsSkillStore, GitCli, GixRepositoryIgnore, JsonPacketCodec,
+    LockStateInspector, LockStateStore, PulldownMarkdownCodec, Xxh3Hasher,
 };
 
 struct Quiet;
@@ -116,9 +116,6 @@ impl GitRepository for MutatingGit<'_> {
     fn private_path(&self, relative: &str) -> Result<String, AdapterError> {
         self.inner.private_path(relative)
     }
-    fn main_worktree(&self) -> Result<String, AdapterError> {
-        self.inner.main_worktree()
-    }
 }
 
 struct Harness<'a> {
@@ -132,7 +129,6 @@ struct Harness<'a> {
     state: LockStateStore<'static>,
     inspector: LockStateInspector,
     locations: EnvAgentLocations,
-    hooks: FsHookStore,
     clock: SystemClock,
     locks: LockFileCoordinator,
     writer: AtomicFileWriter<'a>,
@@ -167,13 +163,6 @@ fn harness<'a>(
             root.to_path_buf(),
             Some(root.join("home")),
             None,
-        ),
-        hooks: FsHookStore::new(
-            root.to_path_buf(),
-            root.to_path_buf(),
-            root.join("memoria"),
-            root.join(".git"),
-            Box::new(memoria_infrastructure::CommandClientProbe),
         ),
         clock: SystemClock,
         locks: LockFileCoordinator::new(root.to_path_buf(), root.join(".git/memoria/write.lock")),
@@ -211,7 +200,6 @@ impl Harness<'_> {
             packet_input: &self.packet_input,
             skills: &self.skills,
             locations: &self.locations,
-            hooks: &self.hooks,
             workflows: &self.workflows,
             artifacts: &self.artifacts,
             progress: &self.progress,

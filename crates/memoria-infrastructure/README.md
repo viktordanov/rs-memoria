@@ -14,8 +14,8 @@ Read [fs.rs](src/fs.rs#L110) to start with file classification and reads.
 - [Role in the project](#role-in-the-project)
 - [Repository adapters](#repository-facts-enter-through-adapters), [local history](#bounded-local-history), and [state writes](#state-writes-preserve-a-clear-error-boundary)
 - [Formats and artifact limits](#formats-and-artifact-limits)
-- [Skill, hook, and workflow installation](#skill-installation-has-its-own-transaction)
-- [Bounded processes](#one-supervisor-owns-every-bounded-subprocess) and [the lock codec](#the-lock-codec-produces-one-canonical-artifact)
+- [Skill and workflow installation](#skill-installation-has-its-own-transaction)
+- [Bounded processes](#a-bounded-process-leaves-nothing-running) and [the lock codec](#the-lock-codec-produces-one-canonical-artifact)
 
 ## Role in the project
 
@@ -56,7 +56,7 @@ Source evidence: [git.rs:17](src/git.rs#L17), [repository_ignore.rs](src/reposit
 `GitCli::historical_blob` reads through one `git cat-file --batch` process that every historical search of a command shares.
 The reader holds a process, never object bytes, so each read still counts against the budgets that the application supplies.
 A response header that names a size above the remaining byte budget ends the read before any content arrives.
-`recent_commits` runs under the subprocess supervisor with the same deadline and bounded output.
+`recent_commits` is a [bounded process](#a-bounded-process-leaves-nothing-running) with the same deadline and a limited output.
 These commands disable object replacement and lazy fetching.
 They make no remote request and write no historical snapshots.
 Missing objects produce unavailable evidence.
@@ -75,9 +75,8 @@ Each reader keeps the process model of the per-object read it replaces, because 
 
 | Reader | Replaces | Process group | When the reader ends |
 | --- | --- | --- | --- |
-| Historical reads | A supervised `cat-file blob` in its own session | Its own | Git gets up to 50 milliseconds to exit after its last response, then the whole group ends, so no descendant outlives a deadline or the command |
-| Raw comparison | `Command::output` in the caller's group | The caller's | The reader reads its remaining output to the end, waits for stderr to close and for Git to exit, and kills nothing. The native hook's deadline ends the status child's group, and this reader with it |
-| Raw comparison under a supervisor | A supervised call | Its own, adopted by the supervisor | The supervisor's cancellation ends the group |
+| Historical reads | A bounded `cat-file blob` in its own session | Its own | Git gets up to 50 milliseconds to exit after its last response, then the whole group ends, so no descendant outlives a deadline or the command |
+| Raw comparison | `Command::output` in the caller's group | The caller's | The reader reads its remaining output to the end, waits for stderr to close and for Git to exit, and kills nothing. Whoever ends the caller's group ends this reader with it |
 
 A reader whose stream broke, on a deadline or a protocol error, is stopped instead of waited for. The raw comparison requests an entry only after the entry's checks that need no object pass, so a deleted or retyped file ends the walk with nothing requested for it. It keeps at most 256 entries and about 4 MiB of expected content requested ahead of its answers, so a walk that stops at its first change leaves little output to read, and dropping a reader in the caller's group reads at most 8 MiB of what is left before it stops the process. A writer thread sends those requests, so the reader never waits on a write while Git waits on its output, whatever the pipe size: on Linux a pipe can hold as little as 8 KiB once a user exceeds the pipe soft limit.
 
@@ -134,14 +133,10 @@ another document can copy.
 | `LockStateInspector` | It decodes a state file for read-only inspection. |
 | `LockMergeFiles` | It decodes the state files that Git gives to a merge driver and replaces one of them atomically. |
 | `GixRepositoryIgnore` | It matches repository ignore rules without host settings. |
-| `FsHookStore` | It installs and removes one owned native `Stop` hook. |
 | `FsWorkflowStore` | It renders, records, and removes one managed GitHub workflow. |
 | `FsArtifactStore` | It resolves a `--save` destination and writes one artifact exclusively, with mode 0600. |
 | `Xxh3Hasher` | It calculates XXH3-64 hashes with the default secret and seed zero. |
 | `EnvAgentLocations` | It resolves absolute skill destinations for a target and scope. |
-| `SelfStatusProcess` | It runs one bounded status inspection without a shell. |
-| `CommandClientProbe` | It measures one agent client version under a two-second bound. |
-| `Supervisor` | It owns every subprocess one bounded endpoint starts. |
 
 The codec writes envelope schema version 3 and accepts only that version.
 It writes manifest version 3 and packet version 5, and it accepts only those.
@@ -213,42 +208,12 @@ An upgrade names the files that the previous record listed, so a smaller older p
 It records installation progress and preserves a backup during package replacement.
 It refuses changes to locally edited managed files.
 Recovery examines the transaction record and managed content before it changes a package.
-The command reference describes the [installation limits](../../docs/cli.md#agent-packages), and the [agent integrations guide](../../docs/agents.md) explains the scopes and the hook contract.
+The command reference describes the [installation limits](../../docs/cli.md#agent-packages), and the [agent integrations guide](../../docs/agents.md) explains the scopes.
 
 `FsSkillStore` also repeats the operation's own eligibility test under the retained lock.
 If the destination changed after the plan, the operation fails and preserves the files it found.
 
-## Hook installation is one guarded transaction
-
-`FsHookStore` owns exactly one native `Stop` group and one ownership record.
-It never adopts a user entry, and it removes only an unchanged owned group.
-Ownership comes from the recorded group, not from the command that this executable would install.
-A moved executable therefore keeps a working removal and a working reinstallation.
-
-Each hook operation holds a private lock for its own target under the metadata directory.
-The store validates the container shapes first and refuses an unsupported shape without a write.
-One read supplies both the parsed document and the digest, so a replacement always describes bytes that were examined.
-It replaces a configuration only when the current bytes still match that digest.
-
-A durable intent records two identities for the configuration and two for the ownership record: what the operation requires, and what it intends to leave.
-The next explicit install or uninstall settles that transaction under the lock, before any ordinary eligibility decision.
-Recovery finishes the operation when it finds the intended bytes, and leaves the file alone when it finds the required bytes.
-Any third state is an edit from outside, so it changes nothing and names the record.
-The ownership record gets the same treatment, and absence is one of its identities.
-Ordinary mutations compare the record the same way before they replace or remove it.
-An outstanding transaction is never reported as a successful no-op, and status and a dry run stay read-only.
-Each boundary is durable: a replacement synchronizes its file and its directory, and a removal synchronizes its directory.
-
-The JSON reader keeps every unrelated value exactly.
-It preserves number lexemes and key order, rejects duplicate keys, and bounds nesting depth.
-It copies each run of ordinary characters once, so its work grows with the input and not with its square.
-A Unicode escape needs four hexadecimal digits, so a signed or short escape is a configuration error.
-The TOML path matches an owned inline group by its exact hash, so a similar user group survives.
-
-`SelfStatusProcess` runs the bounded status inspection with an argument array, a deadline, and an output limit.
-`CommandClientProbe` measures the selected client before installation and enforces the frozen version floors.
-
-Source evidence: [skill.rs](src/skill.rs#L618), [hooks.rs](src/hooks.rs#L1), and [client_probe.rs](src/client_probe.rs#L1).
+Source evidence: [skill.rs](src/skill.rs#L618).
 
 ## The workflow adapter owns one template
 
@@ -286,18 +251,15 @@ Production code passes `NO_STEPS`.
 
 Source evidence: [github_workflow.rs](src/github_workflow.rs#L1).
 
-## One supervisor owns every bounded subprocess
+## A bounded process leaves nothing running
 
-The native endpoint answers within one deadline and leaves nothing running.
+Reading an old version of a file from Git has a deadline and a size limit.
 
-`Supervisor` starts each child in its own session, so the child's process group holds every descendant.
-Repository discovery and the status inspection both run through it, under the deadline that remains.
-On expiry, on an output overflow, or on cancellation, it terminates the group and collects the child within a cleanup budget.
-An output overflow is reported as truncated output, not as a timeout, so the hook names the real cause.
+`run_until` starts the child in its own session, so the child's process group holds every descendant.
+On the deadline, or when the output passes its limit, it terminates the group and collects the child within a cleanup budget.
+An output overflow is reported as truncated output, not as a timeout, so the caller can name the real cause.
 It checks a running child first after 50 microseconds and doubles the wait up to 5 milliseconds, so a child that exits at once is collected without a fixed delay.
-A group stays owned until its pipes are drained and its descendants are gone, so a leader that exits early cannot leave one behind.
-Each drain wait is bounded by the cleanup budget and by the deadline that remains.
-When the endpoint gives up, it cancels: every live group ends, and a later start is refused.
+A leader that exits early cannot leave a descendant behind, because the group is signalled once more after the pipes are drained.
 
 Source evidence: [bounded_process.rs](src/bounded_process.rs#L1) and [git.rs](src/git.rs#L1).
 

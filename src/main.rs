@@ -14,14 +14,14 @@ use memoria_application::usecases;
 use memoria_application::usecases::prepare_review::Prepared;
 use memoria_infrastructure::config::TomlConfigurationReader;
 use memoria_infrastructure::{
-    AtomicFileWriter, CommandClientProbe, EnvAgentLocations, FsArtifactStore, FsHookStore,
-    FsPacketInput, FsProjectFiles, FsSkillStore, FsWorkflowStore, GitCli, GixRepositoryIgnore,
-    JsonPacketCodec, LockFileCoordinator, LockMergeFiles, LockStateInspector, LockStateStore,
-    PulldownMarkdownCodec, SelfStatusProcess, SystemClock, Xxh3Hasher,
+    AtomicFileWriter, EnvAgentLocations, FsArtifactStore, FsPacketInput, FsProjectFiles,
+    FsSkillStore, FsWorkflowStore, GitCli, GixRepositoryIgnore, JsonPacketCodec,
+    LockFileCoordinator, LockMergeFiles, LockStateInspector, LockStateStore, PulldownMarkdownCodec,
+    SystemClock, Xxh3Hasher,
 };
 use presentation::cli::{
-    AgentCommand, Cli, Command, Format, GithubCommand, HookCommand, IntegrationsCommand, Scope,
-    StateCommand, Target,
+    AgentCommand, Cli, Command, Format, GithubCommand, IntegrationsCommand, Scope, StateCommand,
+    Target,
 };
 use presentation::style::{ColorEnv, Painter};
 use presentation::{json, text};
@@ -289,7 +289,7 @@ fn run(cli: &Cli) -> Result<CommandOutput, AppError> {
             .map_err(|e| AppError::io("git_unavailable", e.to_string()))?,
     );
     // Only commands that take the write lock read the wait setting, so a
-    // malformed value never breaks a read-only command or the hook runner.
+    // malformed value never breaks a read-only command.
     let wait = if takes_write_lock(&cli.command) {
         lock_wait(std::env::var_os("MEMORIA_LOCK_WAIT_MS"))?
     } else {
@@ -303,20 +303,6 @@ fn run(cli: &Cli) -> Result<CommandOutput, AppError> {
     let skills = FsSkillStore::new(root.clone(), SKILL_PACKAGE, env!("CARGO_PKG_VERSION"));
     let artifacts = FsArtifactStore::new(invocation_dir(), root.clone());
     let locations = EnvAgentLocations::from_environment(Some(root.clone()), invocation_dir());
-    let main_worktree = PathBuf::from(
-        memoria_application::ports::GitRepository::main_worktree(&git)
-            .unwrap_or_else(|_| root.display().to_string()),
-    );
-    // Client probing lives in the hook adapter and runs lazily, only for
-    // the target an installation validates. Ordinary commands never execute
-    // an optional client executable.
-    let hooks = FsHookStore::new(
-        root.clone(),
-        main_worktree,
-        current_executable(),
-        git_dir.clone(),
-        Box::new(CommandClientProbe),
-    );
     // The managed consumer workflow lives in the selected worktree. Its
     // private coordination files stay under the same Git metadata directory
     // that bounds every other private Memoria path.
@@ -340,7 +326,6 @@ fn run(cli: &Cli) -> Result<CommandOutput, AppError> {
         packet_input: &packet_input,
         skills: &skills,
         locations: &locations,
-        hooks: &hooks,
         workflows: &workflows,
         artifacts: &artifacts,
         progress: &progress,
@@ -627,35 +612,12 @@ fn run(cli: &Cli) -> Result<CommandOutput, AppError> {
             let (data, human) = (outcome.data.to_detail(), text::graph(&outcome.data));
             Ok(output(outcome, data, human))
         }
-        Command::Agent {
-            command: AgentCommand::Hook { command },
-        } => {
-            let target = |t: &Target| match t {
-                Target::Codex => AgentTarget::Codex,
-                Target::Claude => AgentTarget::Claude,
-            };
-            let outcome = match command {
-                HookCommand::Install(args) => {
-                    usecases::agent_hooks::install(&services, target(&args.target), args.dry_run)?
-                }
-                HookCommand::Status { target: t } => {
-                    usecases::agent_hooks::status(&services, target(t))?
-                }
-                HookCommand::Uninstall(args) => {
-                    usecases::agent_hooks::uninstall(&services, target(&args.target), args.dry_run)?
-                }
-                HookCommand::Run { .. } => unreachable!("the runner is handled before dispatch"),
-            };
-            let (data, human) = (outcome.data.to_detail(), text::agent_hook(&outcome.data));
-            Ok(output(outcome, data, human))
-        }
         Command::Agent { command } => {
             let (operation, args) = match command {
                 AgentCommand::Install(args) => (SkillOperation::Install, args),
                 AgentCommand::Status(args) => (SkillOperation::Status, args),
                 AgentCommand::Upgrade(args) => (SkillOperation::Upgrade, args),
                 AgentCommand::Uninstall(args) => (SkillOperation::Uninstall, args),
-                AgentCommand::Hook { .. } => unreachable!("handled above"),
             };
             let request = usecases::agent::AgentArgs {
                 operation,
@@ -687,7 +649,7 @@ fn run(cli: &Cli) -> Result<CommandOutput, AppError> {
             Ok(output(outcome, data, human))
         }
         Command::Integrations { .. } => {
-            unreachable!("skill and hook spellings normalize before dispatch")
+            unreachable!("the skill spelling normalizes before dispatch")
         }
     }
 }
@@ -879,7 +841,6 @@ fn global_agent_args(
         AgentCommand::Status(args) => (args, SkillOperation::Status),
         AgentCommand::Upgrade(args) => (args, SkillOperation::Upgrade),
         AgentCommand::Uninstall(args) => (args, SkillOperation::Uninstall),
-        AgentCommand::Hook { .. } => return None,
     };
     (args.scope == Scope::Global).then_some((args, operation))
 }
@@ -1007,25 +968,6 @@ fn invocation_dir() -> PathBuf {
     std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."))
 }
 
-/// The absolute path of this executable, bound into an installed hook.
-fn current_executable() -> PathBuf {
-    std::env::current_exe().unwrap_or_else(|_| PathBuf::from("memoria"))
-}
-
-/// Whether the raw arguments select an output format at all, in either
-/// placement. The global option has a default value, so the parsed command
-/// cannot distinguish an explicit selection from the default.
-fn format_explicitly_selected(args: &[String]) -> bool {
-    let mut previous: Option<&str> = None;
-    for arg in args.iter().skip(1) {
-        if arg.starts_with("--format=") || previous == Some("--format") {
-            return true;
-        }
-        previous = Some(arg.as_str());
-    }
-    false
-}
-
 /// Whether the raw arguments explicitly request JSON output. Used before
 /// argument parsing so usage errors can still honor the machine contract.
 fn json_requested(args: &[String]) -> bool {
@@ -1074,11 +1016,10 @@ fn command_word(args: &[String]) -> &'static str {
         return found;
     }
     // An argument error reaches this path before normalization, so the alias
-    // has to be recognized here too. `integrations skill` and
-    // `integrations hook` are the established `agent` requests, and their
-    // envelopes must keep the established command label.
+    // has to be recognized here too. `integrations skill` is the established
+    // `agent` request, and its envelope must keep that command label.
     match words.get(1).map(String::as_str) {
-        Some("skill") | Some("hook") => "agent",
+        Some("skill") => "agent",
         _ => "integrations",
     }
 }
@@ -1173,172 +1114,6 @@ fn collect_args() -> Result<Vec<String>, (usize, Vec<String>)> {
     }
 }
 
-/// The documented native hook endpoint.
-///
-/// It reads native hook JSON on stdin and writes one buffered JSON object on
-/// stdout. It always exits 0 for event handling, never emits a blocking
-/// decision, and never accepts the ordinary output-format option.
-fn run_hook(target: Target, protocol: u32, configuration_root: &str) -> ExitCode {
-    use memoria_application::usecases::agent_hooks::{
-        MAX_EVENT_BYTES, RUNNER_DEADLINE_MS, RunnerResult, run_stop,
-    };
-    use memoria_infrastructure::bounded_process::Supervisor;
-    use std::io::Read as _;
-    use std::sync::{Arc, mpsc};
-    use std::time::{Duration, Instant};
-
-    // One deadline covers the whole endpoint: the stdin read, Git
-    // discovery, and the bounded status child. The client's own five-second
-    // timeout is the final outer limit; this bound keeps the endpoint well
-    // inside it.
-    let started = Instant::now();
-    let deadline = Duration::from_millis(RUNNER_DEADLINE_MS);
-    let emit = |result: RunnerResult| -> ExitCode {
-        let mut payload = match &result {
-            RunnerResult::Silent => "{}".to_string(),
-            other => other.to_json(),
-        };
-        payload.push('\n');
-        let mut stdout = std::io::stdout().lock();
-        let _ = deliver(&mut stdout, payload.as_bytes());
-        ExitCode::from(0)
-    };
-    let unfinished = || {
-        RunnerResult::Message(
-            "Memoria did not finish its documentation inspection in time. Run `memoria status` when convenient."
-                .to_string(),
-        )
-    };
-
-    // The event arrives on a thread, so a producer that holds the pipe open
-    // below the byte cap cannot block the endpoint.
-    let (input_sender, input_receiver) = mpsc::channel();
-    std::thread::spawn(move || {
-        let mut buffer = Vec::new();
-        let read = std::io::stdin()
-            .lock()
-            .take(MAX_EVENT_BYTES + 1)
-            .read_to_end(&mut buffer);
-        let _ = input_sender.send(read.map(|_| buffer));
-    });
-    let remaining = deadline.saturating_sub(started.elapsed());
-    let buffer = match input_receiver.recv_timeout(remaining) {
-        Ok(Ok(buffer)) if buffer.len() as u64 <= MAX_EVENT_BYTES => buffer,
-        // A malformed, oversized, or unreadable event is not an error the
-        // client should see: the endpoint stays silent and exits 0.
-        Ok(_) => return emit(RunnerResult::Silent),
-        Err(mpsc::RecvTimeoutError::Timeout) => return emit(unfinished()),
-        Err(_) => return emit(RunnerResult::Silent),
-    };
-    let Some(event) = parse_event(&buffer) else {
-        return emit(RunnerResult::Silent);
-    };
-    let target_name = match target {
-        Target::Codex => "codex",
-        Target::Claude => "claude",
-    };
-    let configuration_root = configuration_root.to_string();
-    let executable = current_executable();
-
-    // Discovery and the bounded status child run under one owner. Git
-    // discovery is synchronous, so it runs on a worker thread, but every
-    // process that worker starts belongs to this supervisor: each one gets
-    // its own session, the deadline that remains, and termination when the
-    // endpoint gives up.
-    let supervisor = Supervisor::new(started + deadline);
-    let worker_supervisor = Arc::clone(&supervisor);
-    let (work_sender, work_receiver) = mpsc::channel();
-    let worker_event = event.clone();
-    std::thread::spawn(move || {
-        let resolved = resolve_event_root(
-            target_name,
-            &worker_event,
-            &configuration_root,
-            &worker_supervisor,
-        );
-        let process = SelfStatusProcess::supervised(executable, Arc::clone(&worker_supervisor));
-        let result = run_stop(&process, protocol, &worker_event, resolved.as_deref());
-        let _ = work_sender.send(result);
-    });
-    let remaining = deadline.saturating_sub(started.elapsed());
-    match work_receiver.recv_timeout(remaining) {
-        Ok(result) => emit(result),
-        Err(_) => {
-            // The worker thread is detached, so it cannot be joined. Its
-            // subprocesses are owned, so they can be stopped: terminate every
-            // live group, and refuse the ones a late worker would start.
-            supervisor.cancel();
-            emit(unfinished())
-        }
-    }
-}
-
-/// Read the three fields the runner needs from a native event. It never
-/// opens the transcript and never inspects the last assistant message.
-fn parse_event(bytes: &[u8]) -> Option<memoria_application::usecases::agent_hooks::StopEvent> {
-    use memoria_application::usecases::agent_hooks::StopEvent;
-    use memoria_infrastructure::json::{self, Json, Limits};
-
-    let value = json::parse(bytes, Limits::STATE).ok()?;
-    let Json::Object(map) = value else {
-        return None;
-    };
-    let text = |key: &str| match map.get(key) {
-        Some(Json::String(value)) => Some(value.clone()),
-        _ => None,
-    };
-    let event_name = text("hook_event_name")
-        .or_else(|| text("event"))
-        .or_else(|| text("eventName"))?;
-    let working_directory = text("cwd")
-        .or_else(|| text("working_directory"))
-        .or_else(|| text("workingDirectory"));
-    let stop_hook_active = matches!(map.get("stop_hook_active"), Some(Json::Bool(true)))
-        || matches!(map.get("stopHookActive"), Some(Json::Bool(true)));
-    Some(StopEvent {
-        event_name,
-        working_directory,
-        stop_hook_active,
-    })
-}
-
-/// Resolve the event's working directory to a Git worktree root and check it
-/// against the registered configuration root.
-///
-/// The relationship is verified through Git metadata, never through an
-/// event-supplied repository identifier. An event outside the registered
-/// project returns `None` before any Memoria snapshot scan.
-fn resolve_event_root(
-    target: &str,
-    event: &memoria_application::usecases::agent_hooks::StopEvent,
-    configuration_root: &str,
-    supervisor: &std::sync::Arc<memoria_infrastructure::bounded_process::Supervisor>,
-) -> Option<String> {
-    let start = event.working_directory.clone()?;
-    let git =
-        GitCli::discover_supervised(Path::new(&start), std::sync::Arc::clone(supervisor)).ok()?;
-    let root = git.root().canonicalize().ok()?;
-    let registered = Path::new(configuration_root).canonicalize().ok()?;
-    // It inspects only a project with memoria.toml at that root.
-    if !root.join("memoria.toml").is_file() {
-        return None;
-    }
-    match target {
-        // For Codex, the event root must equal the registered root.
-        "codex" => (root == registered).then(|| root.display().to_string()),
-        // For Claude, the event root must belong to the registered main
-        // checkout's Git worktree family.
-        _ => {
-            if root == registered {
-                return Some(root.display().to_string());
-            }
-            let family = memoria_application::ports::GitRepository::main_worktree(&git).ok()?;
-            let family = Path::new(&family).canonicalize().ok()?;
-            (family == registered).then(|| root.display().to_string())
-        }
-    }
-}
-
 fn main() -> ExitCode {
     let args = match collect_args() {
         Ok(args) => args,
@@ -1395,7 +1170,7 @@ fn main() -> ExitCode {
             return ExitCode::from(2);
         }
     };
-    // The new skill and hook spellings become the established agent requests
+    // The `integrations skill` spelling becomes the established agent request
     // before any dispatch decision, so every early path and every output keeps
     // its previous behavior.
     let cli = cli.normalized();
@@ -1467,42 +1242,6 @@ fn main() -> ExitCode {
             return ExitCode::from(4);
         }
         return ExitCode::from(code);
-    }
-    // The native hook endpoint is handled before ordinary dispatch: it uses
-    // its own protocol on stdin and stdout, not the CLI output formats.
-    if let Command::Agent {
-        command:
-            AgentCommand::Hook {
-                command:
-                    HookCommand::Run {
-                        target,
-                        protocol,
-                        configuration_root,
-                    },
-            },
-    } = &cli.command
-    {
-        // The public contract excludes `--format` from this endpoint. An
-        // explicit selection is an argument error, not an event failure, so
-        // the fail-open behavior for malformed events is unaffected.
-        if format_explicitly_selected(&args) {
-            let message =
-                "the native hook endpoint has its own JSON protocol and does not accept --format";
-            let diagnostic = Diagnostic::error("usage_error", message);
-            let mut stdout = std::io::stdout().lock();
-            if json_requested(&args) {
-                let envelope =
-                    json::envelope("agent hook run", false, &Detail::Null, &[diagnostic]);
-                if deliver(&mut stdout, envelope.as_bytes()).is_err() {
-                    eprintln!("memoria: io_error: cannot write the response to stdout");
-                    return ExitCode::from(4);
-                }
-            } else {
-                eprintln!("error: {message}");
-            }
-            return ExitCode::from(2);
-        }
-        return run_hook(*target, *protocol, configuration_root);
     }
     let command_name = cli.command.name();
     let (out_painter, err_painter) = painters(&cli);

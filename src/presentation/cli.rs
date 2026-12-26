@@ -22,7 +22,7 @@ pub enum ColorChoice {
 pub enum OnboardTopic {
     /// The review cycle, step by step.
     Review,
-    /// The agent skill and the Stop hook.
+    /// The agent skill.
     Agent,
     /// The GitHub Actions check.
     Ci,
@@ -146,22 +146,19 @@ pub enum Command {
     Check,
     /// Show document scopes, handoffs, imports, navigation, and status.
     Graph,
-    /// Install or remove the managed Memoria skill and hooks for an agent.
+    /// Install or remove the managed Memoria skill for an agent.
     Agent {
         #[command(subcommand)]
         command: AgentCommand,
     },
-    /// Manage the agent skill, the agent hook, and the GitHub workflow.
+    /// Manage the agent skill and the GitHub workflow.
     Integrations {
         #[command(subcommand)]
         command: IntegrationsCommand,
     },
 }
 
-/// The skill lifecycle, without the hook level that `agent` nests inside it.
-///
-/// Hook operations have their own umbrella branch, so there is no
-/// `integrations skill hook` path and no `integrations agent` level.
+/// The skill lifecycle. There is no `integrations agent` level.
 #[derive(Debug, Subcommand)]
 pub enum SkillCommand {
     /// Install the managed skill package.
@@ -201,11 +198,6 @@ pub enum IntegrationsCommand {
     Skill {
         #[command(subcommand)]
         command: SkillCommand,
-    },
-    /// Install, inspect, or remove the project-level agent Stop hook.
-    Hook {
-        #[command(subcommand)]
-        command: HookCommand,
     },
     /// Create and maintain the consumer GitHub Actions workflow.
     ///
@@ -378,56 +370,14 @@ pub enum AgentCommand {
     Upgrade(AgentArgs),
     /// Remove the managed skill package and restore replaced content when safe.
     Uninstall(AgentArgs),
-    /// Install, inspect, or remove the project-level Stop hook.
-    Hook {
-        #[command(subcommand)]
-        command: HookCommand,
-    },
-}
-
-#[derive(Debug, Args)]
-pub struct HookArgs {
-    /// Agent whose native hook configuration to change.
-    #[arg(long, value_enum)]
-    pub target: Target,
-    /// Show the plan without changing files.
-    #[arg(long)]
-    pub dry_run: bool,
-}
-
-#[derive(Debug, Subcommand)]
-pub enum HookCommand {
-    /// Add one owned Stop hook to the project client configuration.
-    Install(HookArgs),
-    /// Report the owned Stop hook and its activation state.
-    Status {
-        /// Agent whose native hook configuration to inspect.
-        #[arg(long, value_enum)]
-        target: Target,
-    },
-    /// Remove the owned Stop hook and any container Memoria created.
-    Uninstall(HookArgs),
-    /// The documented native hook endpoint. Reads event JSON on stdin.
-    Run {
-        /// Agent that invoked the hook.
-        #[arg(long, value_enum)]
-        target: Target,
-        /// Native hook protocol version.
-        #[arg(long, value_name = "VERSION")]
-        protocol: u32,
-        /// The canonical project root bound at installation.
-        #[arg(long, value_name = "DIRECTORY")]
-        configuration_root: String,
-    },
 }
 
 impl Cli {
-    /// Rewrite the new skill and hook spellings onto the established
+    /// Rewrite the `integrations skill` spelling onto the established
     /// `agent ...` requests.
     ///
     /// Normalization happens once, before every dispatch path: global skill
-    /// operations, the native hook endpoint, and ordinary commands all see the
-    /// same request they saw before this release. Arguments, defaults, JSON
+    /// operations and ordinary commands both see the same request they saw before this release. Arguments, defaults, JSON
     /// data, command labels, diagnostic codes, exit behavior and side effects
     /// therefore stay identical for both spellings.
     pub fn normalized(self) -> Cli {
@@ -436,11 +386,6 @@ impl Cli {
                 command: IntegrationsCommand::Skill { command },
             } => Command::Agent {
                 command: command.into_agent(),
-            },
-            Command::Integrations {
-                command: IntegrationsCommand::Hook { command },
-            } => Command::Agent {
-                command: AgentCommand::Hook { command },
             },
             other => other,
         };
@@ -451,19 +396,11 @@ impl Cli {
 impl Command {
     pub fn name(&self) -> &'static str {
         match self {
-            // The new skill and hook spellings normalize onto these labels
+            // The `integrations skill` spelling normalizes onto these labels
             // before dispatch. The arms below keep the mapping total.
             Command::Integrations {
                 command: IntegrationsCommand::Skill { command },
             } => command.name(),
-            Command::Integrations {
-                command: IntegrationsCommand::Hook { command },
-            } => match command {
-                HookCommand::Install(_) => "agent hook install",
-                HookCommand::Status { .. } => "agent hook status",
-                HookCommand::Uninstall(_) => "agent hook uninstall",
-                HookCommand::Run { .. } => "agent hook run",
-            },
             Command::Integrations {
                 command: IntegrationsCommand::Github { command },
             } => match command {
@@ -500,12 +437,6 @@ impl Command {
                 AgentCommand::Status(_) => "agent status",
                 AgentCommand::Upgrade(_) => "agent upgrade",
                 AgentCommand::Uninstall(_) => "agent uninstall",
-                AgentCommand::Hook { command } => match command {
-                    HookCommand::Install(_) => "agent hook install",
-                    HookCommand::Status { .. } => "agent hook status",
-                    HookCommand::Uninstall(_) => "agent hook uninstall",
-                    HookCommand::Run { .. } => "agent hook run",
-                },
             },
         }
     }

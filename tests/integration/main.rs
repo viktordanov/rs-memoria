@@ -4,12 +4,11 @@
 //! instead of once for each file, so a test build needs a fraction of the
 //! disk space and time. `cargo nextest` still runs every test in its own
 //! process. Run one module with `cargo nextest run --test integration
-//! agent_hooks::` or `cargo test --test integration agent_hooks::`.
+//! agent::` or `cargo test --test integration agent::`.
 
 mod common;
 
 mod agent;
-mod agent_hooks;
 mod configuration;
 mod cookbook_beside_code;
 mod cookbook_central_docs;

@@ -295,7 +295,7 @@ The project block reports three facts, each with the command that completes it:
 | `Agent skill` | `not installed`, or each installed local skill with its state, for example `claude · outdated`. A skill whose status cannot be read shows `unreadable` with the error code. Every action names its target, because a bare agent command detects one only when exactly one of `.claude` and `.agents` exists. |
 | `CI check` | `not installed`, or the managed workflow path with its state. An edited workflow is `customized, kept`: Memoria never overwrites it, and nothing is broken. When CI installs another Memoria version than this one, the row adds, for example, `CI runs 0.7.0, this is 0.9.2`, because two versions can disagree about the same document. |
 
-Outside a Git repository, the hub omits the project block. Each topic is a short static guide: `review` gives the five review steps, `agent` the skill and the `Stop` hook, and `ci` the GitHub Actions check. Every view stays under about 1,000 tokens.
+Outside a Git repository, the hub omits the project block. Each topic is a short static guide: `review` gives the five review steps, `agent` the skill, and `ci` the GitHub Actions check. Every view stays under about 1,000 tokens.
 
 JSON output contains `data.topic` (`null` for the hub), `data.project` (`null` outside a project or for a topic), `data.version`, and the exact human text in `data.text`. `data.project.setup.state` is `missing`, `configured`, or `broken`. `data.project.workflow` holds `path`, `state`, and `version`, the version that CI installs, or `null` when an edited workflow no longer holds the recorded value.
 
@@ -1416,22 +1416,19 @@ Source evidence: [acknowledgement](../crates/memoria-application/src/usecases/ac
 
 ```sh
 memoria integrations skill  install|status|upgrade|uninstall
-memoria integrations hook   install|status|uninstall|run
 memoria integrations github install|status|upgrade|uninstall
 ```
 
-The umbrella groups the three integrations. The [integrations guide](integrations.md) maps the branches and their older names.
+The umbrella groups the two integrations. The [integrations guide](integrations.md) maps the branches and their older names.
 
-The skill and hook branches are the established `memoria agent ...` commands under a new name. They take the same arguments, produce the same data, return the same diagnostics, and exit with the same status. The JSON envelope of an equivalent command reports the established `agent ...` label under both spellings.
+The skill branch is the established `memoria agent ...` commands under a new name. They take the same arguments, produce the same data, return the same diagnostics, and exit with the same status. The JSON envelope of an equivalent command reports the established `agent ...` label under both spellings.
 
-There is no `memoria integrations agent` level and no `memoria integrations skill hook` path. An installed hook launcher keeps the `memoria agent hook run` text, so an existing installation needs no migration.
+There is no `memoria integrations agent` level. Versions up to 0.9.2 also had a `hook` branch: [remove an old Stop hook](agents.md#5-a-stop-hook-from-an-older-version).
 
 ## Agent packages
 
 ```sh
 memoria agent install|status|upgrade|uninstall [--target codex|claude] [--scope local|global] [--path <skills-directory>] [--replace-existing] [--dry-run]
-memoria agent hook install|status|uninstall --target codex|claude [--dry-run]
-memoria agent hook run --target codex|claude --protocol 1 --configuration-root <directory>
 ```
 
 The binary embeds the five files of `skills/memoria/` at build time: `SKILL.md`, `review-details.md`, `saved-exports.md`, `integrations.md`, and `section-guidance.md`. One body serves Claude Code and Codex.
@@ -1459,7 +1456,7 @@ Changed file kinds also cause conflicts without content access through symlinks 
 Uninstall of an absent package exits 0 with `no_change`.
 It creates no directory and no lock.
 The zero-byte parent lock stays in place, reported as `synchronization_lock`.
-The [agent integrations guide](agents.md) explains the scopes, the backups, and the hook contract.
+The [agent integrations guide](agents.md) explains the scopes and the backups.
 
 <details>
 <summary>Installation transactions and recovery</summary>
@@ -1554,9 +1551,6 @@ Every JSON response uses this envelope:
 ```
 
 Release 0.9 keeps the existing envelope schema version 3.
-The native hook runner is the one exception.
-It speaks native hook JSON on stdin and stdout, and it does not accept `--format`.
-Its protocol version is separate and stays unchanged.
 
 Diagnostics contain a code, severity, message, and structured details.
 Optional `path`, `line`, and `column` fields identify a location.
@@ -1639,9 +1633,7 @@ state_inspection_limit_exceeded state_merge_refused
 git_unavailable git_unsupported root_mismatch root_invalid
 io_error lock_wait_invalid render_incomplete target_required target_ambiguous home_unset worktree_required
 path_not_absolute path_outside_worktree claude_config_dir_relative skill_conflict
-skill_not_installed skill_upgrade_required skill_replace_required hook_client_unsupported
-hook_conflict hook_unmanaged hook_configuration_ambiguous hook_configuration_invalid
-hook_configuration_too_large hook_configuration_outside_worktree hook_location_unsupported
+skill_not_installed skill_upgrade_required skill_replace_required
 ```
 
 </details>

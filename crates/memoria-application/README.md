@@ -96,7 +96,6 @@ An outdated import requires `render` before the consumer can receive a review.
 A review makes no change to the saved review state.
 
 Application command envelopes use schema version 3.
-The native hook runner uses its separate native JSON contract.
 An artifact from an older envelope is invalid. The reader names the received
 version and tells the user to produce a new artifact. Nothing is converted.
 
@@ -220,8 +219,6 @@ It writes nothing, and the plan reports the same count as `guidance_assessment`.
 A guidance change never becomes a pending cause.
 Effective guidance holds the project entries, then one `section` entry for each registered section guide that the document's sections name, sorted by path.
 The snapshot reads registered guides in both collection passes and reserves them before selection, so a guide is never a source.
-`agent hooks install` validates the root configuration before its first write.
-If that configuration is invalid, the command fails and changes nothing.
 
 `github_workflow` validates the path, the version, the Action reference, and the runner label before it reaches the store.
 It requires `--apply` for every change, so the default result is a preview that writes nothing.

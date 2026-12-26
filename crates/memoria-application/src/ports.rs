@@ -119,10 +119,6 @@ pub trait GitRepository {
     /// `git rev-parse --git-path`, which resolves symlinked components and
     /// would hand back a location outside the metadata directory.
     fn private_path(&self, relative: &str) -> Result<String, AdapterError>;
-    /// The absolute main-checkout worktree root of this repository family.
-    /// A linked worktree resolves to the checkout that owns the common
-    /// Git directory.
-    fn main_worktree(&self) -> Result<String, AdapterError>;
 }
 
 /// One repository ignore source: a project-relative `.gitignore` path and
@@ -732,49 +728,6 @@ pub trait AgentLocations {
     fn worktree_root(&self) -> Option<String>;
 }
 
-/// A native `Stop` hook that Memoria owns in a client configuration.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct HookPlan {
-    pub target: AgentTarget,
-    /// Absolute configuration file that receives the owned group.
-    pub configuration: String,
-    /// Absolute ownership record path.
-    pub record: String,
-    /// `absent`, `installed`, `modified`, `unmanaged`, `ambiguous`, or
-    /// `conflict`.
-    pub state: String,
-    /// Every planned write, removal, and retained artifact.
-    pub writes: Vec<String>,
-    pub removals: Vec<String>,
-    pub no_change: bool,
-    pub recovery_needed: bool,
-    /// `requires-client-review` until the client itself approves the hook.
-    pub activation: String,
-    /// The exact shell command the owned handler runs.
-    pub command: String,
-    /// A digest of the client configuration's bytes when the plan was made.
-    /// Application compares it again before it writes, so a concurrent edit
-    /// is a conflict rather than a silent overwrite. `None` means the file
-    /// did not exist.
-    pub expected_digest: Option<String>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum HookFailure {
-    Conflict { code: &'static str, message: String },
-    Unsupported { code: &'static str, message: String },
-    Io(AdapterError),
-}
-
-/// Reversible, project-level native hook configuration.
-pub trait HookStore {
-    fn plan_install(&self, target: AgentTarget) -> Result<HookPlan, HookFailure>;
-    fn apply_install(&self, plan: &HookPlan) -> Result<(), HookFailure>;
-    fn status(&self, target: AgentTarget) -> Result<HookPlan, HookFailure>;
-    fn plan_uninstall(&self, target: AgentTarget) -> Result<HookPlan, HookFailure>;
-    fn apply_uninstall(&self, plan: &HookPlan) -> Result<(), HookFailure>;
-}
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum WorkflowOperation {
     Install,
@@ -888,29 +841,6 @@ pub trait WorkflowStore {
     ) -> Result<WorkflowPlan, WorkflowFailure>;
 }
 
-/// The result of one bounded child process.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct BoundedOutput {
-    pub exit_code: Option<i32>,
-    pub stdout: Vec<u8>,
-    /// The deadline elapsed before the child finished.
-    pub timed_out: bool,
-    /// The child produced more stdout than the caller allowed.
-    pub output_truncated: bool,
-}
-
-/// Run this executable's own bounded status inspection without a shell.
-pub trait BoundedStatusProcess {
-    /// Invoke `memoria --root <root> status --summary --format json` with a
-    /// deadline in milliseconds and a stdout byte limit.
-    fn run_summary(
-        &self,
-        root: &str,
-        deadline_ms: u64,
-        stdout_limit: u64,
-    ) -> Result<BoundedOutput, AdapterError>;
-}
-
 /// Progress messages shown before writes.
 pub trait Progress {
     fn note(&self, message: &str);
@@ -971,7 +901,6 @@ pub struct Services<'a> {
     pub packet_input: &'a dyn PacketInput,
     pub skills: &'a dyn SkillPackageStore,
     pub locations: &'a dyn AgentLocations,
-    pub hooks: &'a dyn HookStore,
     pub workflows: &'a dyn WorkflowStore,
     pub artifacts: &'a dyn ArtifactStore,
     pub progress: &'a dyn Progress,

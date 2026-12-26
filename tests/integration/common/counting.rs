@@ -23,8 +23,8 @@ use memoria_infrastructure::fs::{
     AtomicFileWriter, FsProjectFiles, LockFileCoordinator, SystemClock,
 };
 use memoria_infrastructure::{
-    EnvAgentLocations, FsArtifactStore, FsHookStore, FsPacketInput, FsSkillStore, FsWorkflowStore,
-    GitCli, GixRepositoryIgnore, JsonPacketCodec, LockStateInspector, LockStateStore,
+    EnvAgentLocations, FsArtifactStore, FsPacketInput, FsSkillStore, FsWorkflowStore, GitCli,
+    GixRepositoryIgnore, JsonPacketCodec, LockStateInspector, LockStateStore,
     PulldownMarkdownCodec, Xxh3Hasher,
 };
 
@@ -125,13 +125,6 @@ pub fn review_proof_counts(root: &Path, home: &Path, document: &str) -> ProofCou
     let skills = FsSkillStore::new(root.clone(), &[("SKILL.md", "# skill\n")], "0.7.0");
     let locations =
         EnvAgentLocations::new(Some(root.clone()), root.clone(), Some(home.into()), None);
-    let hooks = FsHookStore::new(
-        root.clone(),
-        root.clone(),
-        root.join("memoria"),
-        git_dir.clone(),
-        Box::new(memoria_infrastructure::CommandClientProbe),
-    );
     let workflows = FsWorkflowStore::new(root.clone(), git_dir.clone(), "0.7.0");
     let artifacts = FsArtifactStore::new(root.clone(), root.clone());
     let progress = Quiet;
@@ -151,7 +144,6 @@ pub fn review_proof_counts(root: &Path, home: &Path, document: &str) -> ProofCou
         packet_input: &packet_input,
         skills: &skills,
         locations: &locations,
-        hooks: &hooks,
         workflows: &workflows,
         artifacts: &artifacts,
         progress: &progress,

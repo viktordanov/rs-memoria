@@ -996,7 +996,7 @@ These items are outside this release:
 - Historical event logs and trained compression dictionaries.
 - Changes to the Git configuration of a user. The user registers the merge driver.
 - Automatic migration of version 1 review state and alternate fingerprint algorithms.
-- Global hooks, other hook events, other agents, and isolated Claude hooks for linked worktrees.
+- Hooks for agent clients, and other agents.
 
 These platform items are also outside this release:
 

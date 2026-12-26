@@ -19,8 +19,8 @@ Usage: check-next-change-set.sh --binary <path> [--agent-tests simulated|none]
 
   --binary       The release Memoria executable. A relative path resolves
                  against the current directory before the script continues.
-  --agent-tests  simulated (default) runs native hook fixtures without a
-                 model provider. none skips the integration section.
+  --agent-tests  simulated (default) installs and removes the agent skill
+                 without a model provider. none skips that section.
 USAGE
 }
 
@@ -539,71 +539,6 @@ if [ "$agent_tests" = "simulated" ]; then
         || fail "skill-lock-retained" "the deliberate lock was removed"
     [ -d .agents/skills/memoria ] && fail "skill-package-removed" "the package remains" \
         || pass "skill-package-removed"
-
-    # A stub client so the version probe finds a supported target.
-    mkdir -p "$HOME_DIR/bin"
-    printf '#!/bin/sh\necho "codex-cli 0.153.0"\n' > "$HOME_DIR/bin/codex"
-    chmod 755 "$HOME_DIR/bin/codex"
-    PATH="$HOME_DIR/bin:$PATH"
-    export PATH
-
-    expect_exit "hook-install" 0 mem agent hook install --target codex
-    [ -f .codex/hooks.json ] && pass "hook-configuration-present" \
-        || fail "hook-configuration-present" ".codex/hooks.json is missing"
-    [ -f .codex/memoria-hook.json ] && pass "hook-record-present" \
-        || fail "hook-record-present" "the ownership record is missing"
-    expect_contains "hook-requires-client-review" "requires-client-review" \
-        mem agent hook status --target codex
-
-    # The native runner speaks its own protocol and always exits 0.
-    root="$(pwd)"
-    printf '{"hook_event_name":"Stop","cwd":"%s","stop_hook_active":false}' "$root" > "$WORK/event.json"
-    set +e
-    runner_output="$(mem agent hook run --target codex --protocol 1 \
-        --configuration-root "$root" < "$WORK/event.json" 2>/dev/null)"
-    runner_exit=$?
-    set -e
-    if [ "$runner_exit" -eq 0 ]; then pass "hook-runner-exit"; else
-        fail "hook-runner-exit" "expected exit 0, got $runner_exit"
-    fi
-    case "$runner_output" in
-        '{}') pass "hook-runner-silent-when-current" ;;
-        *) fail "hook-runner-silent-when-current" "unexpected output: $runner_output" ;;
-    esac
-
-    printf '// pending\n' >> src/main.rs
-    set +e
-    runner_output="$(mem agent hook run --target codex --protocol 1 \
-        --configuration-root "$root" < "$WORK/event.json" 2>/dev/null)"
-    runner_exit=$?
-    set -e
-    if [ "$runner_exit" -eq 0 ]; then pass "hook-runner-exit-when-pending"; else
-        fail "hook-runner-exit-when-pending" "expected exit 0, got $runner_exit"
-    fi
-    case "$runner_output" in
-        *systemMessage*memoria\ review*) pass "hook-runner-advises-review" ;;
-        *) fail "hook-runner-advises-review" "unexpected output: $runner_output" ;;
-    esac
-    case "$runner_output" in
-        *'"decision"'*|*'"block"'*) fail "hook-runner-never-blocks" "the runner emitted a decision" ;;
-        *) pass "hook-runner-never-blocks" ;;
-    esac
-
-    # A recursion guard and a wrong event stay silent.
-    printf '{"hook_event_name":"Stop","cwd":"%s","stop_hook_active":true}' "$root" > "$WORK/recursive.json"
-    set +e
-    recursive_output="$(mem agent hook run --target codex --protocol 1 \
-        --configuration-root "$root" < "$WORK/recursive.json" 2>/dev/null)"
-    set -e
-    case "$recursive_output" in
-        '{}') pass "hook-runner-recursion-guard" ;;
-        *) fail "hook-runner-recursion-guard" "unexpected output: $recursive_output" ;;
-    esac
-
-    git checkout -- src/main.rs
-    expect_exit "hook-uninstall" 0 mem agent hook uninstall --target codex
-    [ -f .codex/memoria-hook.json ] && fail "hook-record-removed" "the record remains" \
-        || pass "hook-record-removed"
 
     if [ "$integration_state" = "$(cksum memoria.lock)" ]; then
         pass "integrations-change-no-state"

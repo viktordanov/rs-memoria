@@ -2,7 +2,6 @@
 
 pub mod ack;
 pub mod agent;
-pub mod agent_hooks;
 pub mod check;
 mod evidence;
 pub mod explain;

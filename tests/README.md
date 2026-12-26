@@ -10,7 +10,7 @@ The crate READMEs cover their unit, property, and adapter tests.
 Every integration suite is a module of one test binary, `integration`, in `integration/main.rs`.
 One binary links once, so a test build needs a fraction of the disk space and time that one binary for each suite needed.
 `cargo nextest run` still runs each test in its own process, and CI uses it.
-Run one suite with `cargo nextest run --test integration agent_hooks::`, or with `cargo test --test integration agent_hooks::`.
+Run one suite with `cargo nextest run --test integration agent::`, or with `cargo test --test integration agent::`.
 
 Read [workflow.rs](integration/workflow.rs#L9) to start with the scenario that makes all reviews current.
 
@@ -108,8 +108,7 @@ An invalidation requests a review with an explicit reason, even without a file c
 | [usability.rs](integration/usability.rs) | Completions, reviewer identity, freshness explanations, state comparisons, and human guidance cues |
 | [state_format.rs](integration/state_format.rs) | Frozen lock vectors, corruption, limits, and inspection |
 | [agent.rs](integration/agent.rs) | Skill scopes, status, upgrade, backups, and removal |
-| [agent_hooks.rs](integration/agent_hooks.rs) | Hook ownership, interrupted transactions, and the bounded runner |
-| [integrations.rs](integration/integrations.rs) | The umbrella grammar and equality with the older command names |
+| [integrations.rs](integration/integrations.rs) | The umbrella grammar, equality with the older command names, and what remains of an old `Stop` hook |
 | [github_workflows.rs](integration/github_workflows.rs) | Workflow preview, apply, ownership, conflicts, and path safety |
 | `repairs.rs` through `repairs15.rs` | Regression cases for recorded defects |
 
@@ -149,9 +148,6 @@ They need Python 3 and PyYAML. PyYAML is a test-only dependency. `scripts/setup-
 ## Test boundaries
 
 The harness invokes the executable that Cargo supplies through `CARGO_BIN_EXE_memoria`.
-A hook installation measures the version of the agent client it targets, so a test that installs a hook puts a stub client on `PATH`.
-`agent_hooks.rs` and `integrations.rs` each define that stub.
-Without it a test passes only on a machine that happens to have the real client installed.
 Each fixture runs with an isolated home and XDG configuration directory.
 Every Git invocation also runs with empty system and global configuration files.
 The harness clears inherited Git parameters, so a host signing rule cannot change a seed commit.

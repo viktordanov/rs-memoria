@@ -29,6 +29,11 @@ Update the executable in CI before you use this version locally. It calls a docu
 
 - An edit to `.gitignore`, `memoria.toml`, or a sidecar makes a document pending only when it adds or removes one of the document's sources. Before, one new ignore line made every document below it pending, although no reviewed file had changed.
 
+### Removed: the Stop hook
+
+- `memoria agent hook` and `memoria integrations hook` are gone. The hook printed the number of pending documents at the end of an agent turn, and in the sessions that were studied no agent acted on it. The review procedure in the skill stays.
+- A hook that is still installed does no harm, because its command prints `{}` when Memoria refuses it. To remove it, run `memoria agent hook uninstall --target claude` or `--target codex` before you upgrade. After the upgrade, follow [the manual steps](docs/agents.md#5-a-stop-hook-from-an-older-version).
+
 ### A shorter review
 
 - `memoria ack` takes the token that `memoria review` printed, so a review needs no saved file. `--packet` stays for a review that travels to another worktree or an offline reader. A token from before any change is refused, as before.
@@ -41,8 +46,7 @@ Update the executable in CI before you use this version locally. It calls a docu
 - A failing `memoria check` prints one line for each pending document, then the next command. Before, it printed every hash of every changed file as an error. JSON adds `data.next_action`.
 - A passing `check` says when `memoria.lock` is not committed, because CI reads only the committed file.
 - `ack` no longer suggests `--cover` after a large review. `--verbose` still does.
-- JSON output leaves advisory hints out, as human output already did. `--verbose` and `memoria lint` return them, and `hints_omitted` counts what was left out. In a project with many links these hints were most of every response, and they pushed the `Stop` hook over its size limit. If a script reads hints from JSON, add `--verbose`.
-- Each `Stop` hook message names its project, because one session can work in several repositories.
+- JSON output leaves advisory hints out, as human output already did. `--verbose` and `memoria lint` return them, and `hints_omitted` counts what was left out. In a project with many links these hints were most of every response. If a script reads hints from JSON, add `--verbose`.
 
 ### Merges and sandboxes
 

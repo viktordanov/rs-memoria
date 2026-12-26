@@ -262,11 +262,6 @@ For regular reviews, install the skill: the full review procedure.
   memoria agent status       report the installed skill
   memoria agent upgrade      run after every Memoria upgrade
 
-Optional: a Stop hook. When the agent stops, it reports how many documents
-need review and names `memoria review`. It never continues the turn. Your
-agent client must approve the hook before it runs.
-  memoria agent hook install --target claude
-
 Every acknowledgement records who reviewed. Agents pass `--reviewer <agent-name>`.
 
 Guide  {}

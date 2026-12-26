@@ -554,7 +554,7 @@ It does not start a prose review.
 
 The [Memoria skill](../skills/memoria/SKILL.md) gives agents the review procedure in four stages, with four reference files that load on demand.
 The executable embeds all five files at build time.
-The [agent integrations guide](agents.md) describes skill scopes, the lifecycle, and the optional `Stop` hook.
+The [agent integrations guide](agents.md) describes skill scopes and the lifecycle.
 
 A corrupt state file causes `state_corrupt` with exit 4.
 Memoria does not reset corrupt state.

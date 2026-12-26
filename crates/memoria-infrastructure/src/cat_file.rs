@@ -18,8 +18,8 @@
 //! accepts. Every wait has the caller's deadline. Any response that does not
 //! match the protocol, and any early stop, discards the process: dropping the
 //! reader terminates it and reaps it, so a partly read response can never be
-//! mistaken for the next one. An owned reader leads its own process group,
-//! which ends with it. Any other reader stays in the caller's process group,
+//! mistaken for the next one. A reader can lead its own process group, which
+//! ends with it. Any other reader stays in the caller's process group,
 //! as a per-object `git cat-file blob` did.
 
 use std::io::{Read as _, Write as _};
@@ -28,9 +28,11 @@ use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use crate::bounded_process::{
-    STDERR_CAPTURE, Supervisor, spawn_in_session, terminate_child, terminate_group,
-};
+use crate::bounded_process::{spawn_in_session, terminate_child, terminate_group};
+
+/// Captured stderr, in bytes. Everything above this is read and discarded,
+/// so a flood cannot exhaust memory.
+const STDERR_CAPTURE: usize = 8 * 1024;
 
 /// Stdout chunk size, and how many chunks may wait unread. The reader thread
 /// blocks when the channel is full, so at most this much output is buffered
@@ -69,8 +71,6 @@ pub enum Header {
 pub enum BatchError {
     /// The caller's deadline expired first.
     Deadline,
-    /// The owning supervisor cancelled the process.
-    Cancelled,
     /// The process stopped, or answered outside the protocol. The caller
     /// discards the reader and can use the per-object read instead.
     Protocol(String),
@@ -93,12 +93,11 @@ pub struct CatFileBatch {
     stderr: Arc<Mutex<Vec<u8>>>,
     /// Closes when stderr reaches its end.
     stderr_done: Receiver<()>,
-    owner: Option<Arc<Supervisor>>,
     /// Whether the process leads its own process group, which ends with
     /// the reader. A reader in the caller's group is never killed while it
     /// answers normally: dropping it reads to the end of its output and
-    /// waits, as `Command::output` does, so whoever ends the caller's group,
-    /// such as the native hook's deadline, ends the reader too.
+    /// waits, as `Command::output` does, so whoever ends the caller's group
+    /// ends the reader too.
     own_group: bool,
 }
 
@@ -109,33 +108,20 @@ pub fn frameable(name: &str) -> bool {
 
 impl CatFileBatch {
     /// Start `command`, which must already name `cat-file --batch` and its
-    /// environment. With an owner, the process gets its own session and the
-    /// owner adopts it, so the owner's cancellation terminates its group.
-    /// Without one, it stays in the caller's process group, in place of a
-    /// per-object `Command::output`.
-    pub fn spawn(
-        command: Command,
-        owner: Option<Arc<Supervisor>>,
-    ) -> Result<CatFileBatch, BatchError> {
-        let own_group = owner.is_some();
-        CatFileBatch::start(command, owner, own_group)
+    /// environment. The process stays in the caller's process group, in
+    /// place of a per-object `Command::output`.
+    pub fn spawn(command: Command) -> Result<CatFileBatch, BatchError> {
+        CatFileBatch::start(command, false)
     }
 
-    /// Start `command` in its own session without an owner, in place of a
-    /// per-object read that ran in its own session. Its whole group ends
-    /// with the reader, on a deadline and after its last response alike.
+    /// Start `command` in its own session, in place of a per-object read
+    /// that ran in its own session. Its whole group ends with the reader, on
+    /// a deadline and after its last response alike.
     pub fn spawn_in_own_group(command: Command) -> Result<CatFileBatch, BatchError> {
-        CatFileBatch::start(command, None, true)
+        CatFileBatch::start(command, true)
     }
 
-    fn start(
-        mut command: Command,
-        owner: Option<Arc<Supervisor>>,
-        own_group: bool,
-    ) -> Result<CatFileBatch, BatchError> {
-        if owner.as_ref().is_some_and(|owner| owner.cancelled()) {
-            return Err(BatchError::Cancelled);
-        }
+    fn start(mut command: Command, own_group: bool) -> Result<CatFileBatch, BatchError> {
         command.stdin(Stdio::piped());
         let spawned = if own_group {
             spawn_in_session(&mut command)
@@ -147,12 +133,6 @@ impl CatFileBatch {
         };
         let mut child = spawned
             .map_err(|err| BatchError::Protocol(format!("cannot start git cat-file: {err}")))?;
-        if let Some(owner) = &owner
-            && !owner.adopt(child.id())
-        {
-            terminate_group(&mut child);
-            return Err(BatchError::Cancelled);
-        }
         let stdin = child.stdin.take();
         let mut stdout = child.stdout.take().expect("piped stdout");
         let mut stderr = child.stderr.take().expect("piped stderr");
@@ -204,7 +184,6 @@ impl CatFileBatch {
             broken: false,
             stderr: kept,
             stderr_done,
-            owner,
             own_group,
         })
     }
@@ -345,11 +324,6 @@ impl CatFileBatch {
 
     /// Move one more stdout chunk into `pending`.
     fn receive(&mut self, deadline: Option<Instant>) -> Result<(), BatchError> {
-        let deadline = match (deadline, &self.owner) {
-            (Some(own), Some(owner)) => Some(own.min(Instant::now() + owner.remaining())),
-            (None, Some(owner)) => Some(Instant::now() + owner.remaining()),
-            (deadline, None) => deadline,
-        };
         let chunk = match deadline {
             Some(deadline) => {
                 let wait = deadline.saturating_duration_since(Instant::now());
@@ -379,9 +353,6 @@ impl CatFileBatch {
 
     /// The error for a process that stopped answering.
     fn stopped(&self, what: &str) -> BatchError {
-        if self.owner.as_ref().is_some_and(|owner| owner.cancelled()) {
-            return BatchError::Cancelled;
-        }
         let stderr = self
             .stderr
             .lock()
@@ -441,9 +412,6 @@ impl Drop for CatFileBatch {
             } else {
                 terminate_child(&mut self.child);
             }
-        }
-        if let Some(owner) = &self.owner {
-            owner.release(self.child.id());
         }
     }
 }

@@ -1,6 +1,6 @@
 # Integrations
 
-**Takeaway:** `memoria integrations` groups the three things Memoria can install for you: an agent skill, an agent hook, and a GitHub Actions workflow. Every operation is explicit, reversible, and local. No operation reviews your documentation.
+**Takeaway:** `memoria integrations` groups the two things Memoria can install for you: an agent skill and a GitHub Actions workflow. Every operation is explicit, reversible, and local. No operation reviews your documentation.
 
 ## Contents
 
@@ -12,13 +12,12 @@
 
 ## 1. Mental model
 
-Memoria has three integration branches. Each one connects Memoria to a different tool:
+Memoria has two integration branches. Each one connects Memoria to a different tool:
 
 - The **skill** teaches an agent the review procedure. The agent reads a Markdown package.
-- The **hook** reports the documentation state at the end of an agent turn.
 - The **github** branch creates and maintains one continuous-integration workflow file.
 
-All three are optional. Memoria works completely without them.
+Both are optional. Memoria works completely without them.
 
 The GitHub branch has a second part that lives outside your project. The workflow file that Memoria writes calls the first-party setup Action. The Action downloads a verified prebuilt Memoria executable on the runner. The two parts are complementary:
 
@@ -33,20 +32,16 @@ Neither component initializes a project, and neither one reviews documentation.
 
 ```sh
 memoria integrations skill  install|status|upgrade|uninstall
-memoria integrations hook   install|status|uninstall|run
 memoria integrations github install|status|upgrade|uninstall
 ```
 
-The skill and hook branches keep their current behavior. The [agent integrations guide](agents.md) describes them in full. The [GitHub Actions guide](github-actions.md) describes the workflow branch and the setup Action.
+The [agent integrations guide](agents.md) describes the skill branch in full. The [GitHub Actions guide](github-actions.md) describes the workflow branch and the setup Action.
 
-Two concrete examples:
+A concrete example:
 
 ```sh
 memoria integrations skill install --target codex
-memoria integrations hook install --target claude
 ```
-
-The hook branch has no `upgrade` operation, and the skill branch has no `run` operation. Memoria adds no operation for symmetry alone. To move an installed hook, uninstall it and install it again.
 
 ## 3. Compatible command names
 
@@ -58,25 +53,21 @@ The older `memoria agent ...` names remain supported. They take the same argumen
 | `memoria agent status` | `memoria integrations skill status` |
 | `memoria agent upgrade` | `memoria integrations skill upgrade` |
 | `memoria agent uninstall` | `memoria integrations skill uninstall` |
-| `memoria agent hook install` | `memoria integrations hook install` |
 
-`memoria agent hook status`, `uninstall`, and `run` follow the same pattern.
+The JSON envelope of an equivalent command reports the established `agent ...` label under both spellings. A script that matches on `command` keeps working. There is no `memoria integrations agent` level.
 
-The JSON envelope of an equivalent command reports the established `agent ...` label under both spellings. A script that matches on `command` keeps working. There is no `memoria integrations agent` level and no `memoria integrations skill hook` path.
-
-An installed hook launcher keeps the `memoria agent hook run` text. An existing installation therefore needs no migration, and a launcher that Memoria 0.5.0 writes still works with an older executable.
+Versions up to 0.9.2 also had a `hook` branch. [A Stop hook from an older version](agents.md#5-a-stop-hook-from-an-older-version) says how to remove one.
 
 ## 4. What each integration changes
 
 | Branch | Files it owns | Effect on review state |
 | --- | --- | --- |
 | skill | The package directory, its record, its backups, and its lock | None. The package is agent context. |
-| hook | The client configuration entry and the hook record | None. The record is agent context. |
 | github | The workflow file and its ownership record | The two new files are ordinary documentation inputs. |
 
-Install and upgrade in the `github` branch need an initialized project, because the generated job runs `memoria check`. The skill and hook branches need none.
+Install and upgrade in the `github` branch need an initialized project, because the generated job runs `memoria check`. The skill branch needs none.
 
-The skill and the hook stay outside the documentation inputs, so an installation never changes freshness. The workflow file and its ownership record belong in your Git history, so they are ordinary inputs. A new workflow makes pending every document whose scope contains it. Review follows the change, as it does for any other new file.
+The skill stays outside the documentation inputs, so its installation never changes freshness. The workflow file and its ownership record belong in your Git history, so they are ordinary inputs. A new workflow makes pending every document whose scope contains it. Review follows the change, as it does for any other new file.
 
 No integration command acknowledges a review. Only `memoria ack` does that.
 
@@ -85,7 +76,7 @@ No integration command acknowledges a review. Only `memoria ack` does that.
 These items are outside this release:
 
 - Other continuous-integration systems.
-- Other agents, other hook events, and global hooks.
+- Other agents, and agent hooks.
 - Automatic adoption of a workflow file that Memoria does not own.
 - Automatic acknowledgement after a workflow change.
 

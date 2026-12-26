@@ -1,14 +1,12 @@
 //! The `git cat-file --batch` reader against stand-in processes: framing
 //! across split writes, truncated and malformed responses, deadlines,
-//! process-group cleanup, stderr floods, and cancellation.
+//! process-group cleanup, and stderr floods.
 //!
 //! These tests start processes, so they run in their own test binary.
 
 use std::process::Command;
-use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use memoria_infrastructure::bounded_process::Supervisor;
 use memoria_infrastructure::cat_file::{BatchError, CatFileBatch, Header};
 
 const OID: &str = "0123456789abcdef0123456789abcdef01234567";
@@ -18,7 +16,7 @@ const OID: &str = "0123456789abcdef0123456789abcdef01234567";
 fn fake(script: &str) -> CatFileBatch {
     let mut command = Command::new("sh");
     command.arg("-c").arg(script);
-    CatFileBatch::spawn(command, None).unwrap()
+    CatFileBatch::spawn(command).unwrap()
 }
 
 fn soon() -> Option<Instant> {
@@ -82,13 +80,12 @@ fn truncated_and_malformed_responses_are_protocol_errors() {
 fn a_silent_process_meets_the_deadline_and_an_owned_group_is_terminated() {
     let marker = tempfile::tempdir().unwrap();
     let alive = marker.path().join("alive");
-    let owner = Supervisor::new(Instant::now() + Duration::from_secs(30));
     let mut command = Command::new("sh");
     command.arg("-c").arg(format!(
         "( while true; do echo x >> '{}'; sleep 0.05; done ) & sleep 30",
         alive.display()
     ));
-    let mut batch = CatFileBatch::spawn(command, Some(owner)).unwrap();
+    let mut batch = CatFileBatch::spawn_in_own_group(command).unwrap();
     let started = Instant::now();
     let result = batch.header("x", Some(Instant::now() + Duration::from_millis(200)));
     assert_eq!(result, Err(BatchError::Deadline));
@@ -103,8 +100,7 @@ fn a_silent_process_meets_the_deadline_and_an_owned_group_is_terminated() {
 
 #[test]
 fn an_unowned_reader_stays_in_the_callers_process_group() {
-    // A caller that ends its own process group, as the native hook does to
-    // a status child on its deadline, must end the reader with it.
+    // Whoever ends the caller's process group must end the reader with it.
     let mut batch = fake("sleep 30");
     let pid = batch.id();
     let child = rustix::process::Pid::from_raw(pid as i32).unwrap();
@@ -143,33 +139,10 @@ fn a_stderr_flood_never_blocks_the_responses() {
     assert!(message.len() < 8 * 1024 + 200, "{} bytes", message.len());
 }
 
-#[test]
-fn cancellation_stops_a_waiting_reader() {
-    let owner = Supervisor::new(Instant::now() + Duration::from_secs(30));
-    let mut command = Command::new("sh");
-    command.arg("-c").arg("sleep 30");
-    let mut batch = CatFileBatch::spawn(command, Some(Arc::clone(&owner))).unwrap();
-    let canceller = Arc::clone(&owner);
-    let handle = std::thread::spawn(move || {
-        std::thread::sleep(Duration::from_millis(100));
-        canceller.cancel();
-    });
-    assert_eq!(batch.header("x", None), Err(BatchError::Cancelled));
-    handle.join().unwrap();
-    // A cancelled owner refuses a new reader.
-    let mut command = Command::new("sh");
-    command.arg("-c").arg("sleep 30");
-    assert!(matches!(
-        CatFileBatch::spawn(command, Some(owner)),
-        Err(BatchError::Cancelled)
-    ));
-}
-
 fn owned(script: &str) -> CatFileBatch {
-    let owner = Supervisor::new(Instant::now() + Duration::from_secs(30));
     let mut command = Command::new("sh");
     command.arg("-c").arg(script);
-    CatFileBatch::spawn(command, Some(owner)).unwrap()
+    CatFileBatch::spawn_in_own_group(command).unwrap()
 }
 
 #[test]

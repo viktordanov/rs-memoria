@@ -132,7 +132,7 @@ Writing rules for reviewers live in `memoria.toml`, and section guides add rules
 
 ### Integrations
 
-An [agent skill and a `Stop` hook](docs/agents.md) for Claude Code and Codex, a [GitHub Actions check](docs/github-actions.md) that runs `memoria check`, and `memoria onboard`, which shows where a project stands and the next step.
+An [agent skill](docs/agents.md) for Claude Code and Codex, a [GitHub Actions check](docs/github-actions.md) that runs `memoria check`, and `memoria onboard`, which shows where a project stands and the next step.
 
 ## The CLI at a glance
 
@@ -496,7 +496,7 @@ To build one release instead of the current `main`, check out its tag first, for
 | Complete a documentation review | [Review workflow](docs/workflow.md) |
 | Look up a command or failure | [Command reference](docs/cli.md) |
 | Understand the committed state file | [Committed state](docs/state.md) |
-| Install the agent skill or a Stop hook | [Agent integrations](docs/agents.md) |
+| Install the agent skill | [Agent integrations](docs/agents.md) |
 | Find every integration and its command name | [Integrations](docs/integrations.md) |
 | Run Memoria in GitHub Actions | [GitHub Actions](docs/github-actions.md) |
 | See release changes and earlier upgrade notes | [Changelog](CHANGELOG.md) |
@@ -531,8 +531,8 @@ Commands:
   invalidate    Mark one document, a subtree, or the whole project for semantic review
   check         Run read-only validation for CI
   graph         Show document scopes, handoffs, imports, navigation, and status
-  agent         Install or remove the managed Memoria skill and hooks for an agent
-  integrations  Manage the agent skill, the agent hook, and the GitHub workflow
+  agent         Install or remove the managed Memoria skill for an agent
+  integrations  Manage the agent skill and the GitHub workflow
   help          Print this message or the help of the given subcommand(s)
 
 Options:

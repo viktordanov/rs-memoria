@@ -1371,44 +1371,6 @@ fn plan_operation(plan: &memoria_application::ports::SkillPlan) -> &'static str 
     plan.operation.as_str()
 }
 
-pub fn agent_hook(report: &memoria_application::usecases::agent_hooks::HookReport) -> String {
-    let plan = &report.plan;
-    let mut out = String::new();
-    let verb = match (report.dry_run, plan.no_change, report.applied) {
-        (true, _, _) => "dry run",
-        (_, true, _) => "no change",
-        (_, _, true) => "applied",
-        _ => "planned",
-    };
-    let _ = writeln!(
-        out,
-        "{verb}: Stop hook target={} state={}",
-        plan.target.as_str(),
-        plan.state
-    );
-    let _ = writeln!(out, "  configuration {}", plan.configuration);
-    let _ = writeln!(out, "  record        {}", plan.record);
-    let _ = writeln!(out, "  activation    {}", plan.activation);
-    if plan.recovery_needed {
-        let _ = writeln!(
-            out,
-            "  recovery      an interrupted hook transaction record remains"
-        );
-    }
-    for path in &plan.writes {
-        let _ = writeln!(out, "  write         {path}");
-    }
-    for path in &plan.removals {
-        let _ = writeln!(out, "  remove        {path}");
-    }
-    let _ = writeln!(out, "\nCommand:\n  {}", plan.command);
-    let _ = writeln!(
-        out,
-        "\nThese are local installation changes. The absolute executable path does not belong in a portable shared hook configuration.\nThe client still reviews and activates the hook: open its /hooks interface."
-    );
-    out
-}
-
 /// The managed consumer GitHub workflow plan or result.
 pub fn github_workflow(
     report: &memoria_application::usecases::github_workflow::WorkflowReport,

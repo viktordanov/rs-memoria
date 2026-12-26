@@ -53,8 +53,8 @@ Commands:
   invalidate    Mark one document, a subtree, or the whole project for semantic review
   check         Run read-only validation for CI
   graph         Show document scopes, handoffs, imports, navigation, and status
-  agent         Install or remove the managed Memoria skill and hooks for an agent
-  integrations  Manage the agent skill, the agent hook, and the GitHub workflow
+  agent         Install or remove the managed Memoria skill for an agent
+  integrations  Manage the agent skill and the GitHub workflow
   help          Print this message or the help of the given subcommand(s)
 
 Options:
@@ -82,7 +82,7 @@ The CLI resolves the optional reviewer environment default only for acknowledgem
 An explicit reviewer label takes precedence, and success output confirms that label.
 The write lock is on the project root directory, and on a worktree-private file whose path comes from the Git port. The committed state file is therefore never the process lock.
 Only the write commands (`ack`, `invalidate`, `render`, and `init`) read `MEMORIA_LOCK_WAIT_MS`, the time that the lock adapter waits for another writer.
-A malformed value is a usage error for those commands and never breaks a read-only command or the hook runner.
+A malformed value is a usage error for those commands and never breaks a read-only command.
 The application function returns structured data and diagnostics.
 The presentation code describes those values without recalculating review decisions.
 
@@ -125,10 +125,6 @@ Source evidence: [main.rs](main.rs) and [presentation/review.rs](presentation/re
 ## Output can fail after a mutation
 
 The JSON envelope contains `schema_version`, `command`, `ok`, `data`, and `diagnostics`, at schema version 3.
-The native hook runner is the one exception: it writes one native JSON object and always exits 0.
-The runner starts one three-second deadline at entry and bounds its input, its discovery, and its child.
-One supervisor owns every process it starts, so an expired deadline terminates them before the runner returns.
-Its grammar has no format option, so an explicit `--format` value is a usage error.
 Human diagnostics go to stderr.
 `published_diagnostics` decides which ones print: every error and warning, and a hint only for `lint` or with `--verbose`.
 Mutation progress notes print only with `--verbose`.
@@ -184,27 +180,25 @@ The default human review and explanation use `presentation/review.rs`.
 `review --full` and `explain --full` retain detailed output.
 Canonical JSON remains complete.
 
-`Cli::normalized` rewrites the `integrations skill` and `integrations hook` spellings onto the established `agent` requests.
+`Cli::normalized` rewrites the `integrations skill` spelling onto the established `agent` requests.
 It runs once, directly after argument parsing and before every dispatch decision.
 Each spelling therefore reaches the same code, the same JSON command label, and the same exit status.
 `integrations github` keeps its own grammar and reaches the workflow use case.
 
 An argument error happens before that rewrite, because the parser rejects the arguments first.
-`command_word` therefore recognizes the two aliases itself and reports the established `agent` label for them.
+`command_word` therefore recognizes the alias itself and reports the established `agent` label for it.
 The workflow branch keeps its own label, and an unknown `integrations` subcommand keeps the umbrella label.
 
 These other command paths resolve before project discovery:
 
-1. `memoria agent hook run` speaks native hook JSON on stdin and stdout.
-2. `memoria state inspect --file` decodes one explicit file outside Git.
-3. A global `memoria agent` operation builds narrow agent services.
-4. `memoria completions` generates a shell script.
-5. `memoria state diff` compares two explicit lock snapshots.
-6. `memoria onboard` with a topic prints a static guide, and the hub prints its static view outside Git.
-7. `memoria state merge-driver` merges three lock versions while Git runs a merge. Its human output goes to stderr, because Git owns stdout then.
+1. `memoria state inspect --file` decodes one explicit file outside Git.
+2. A global `memoria agent` operation builds narrow agent services.
+3. `memoria completions` generates a shell script.
+4. `memoria state diff` compares two explicit lock snapshots.
+5. `memoria onboard` with a topic prints a static guide, and the hub prints its static view outside Git.
+6. `memoria state merge-driver` merges three lock versions while Git runs a merge. Its human output goes to stderr, because Git owns stdout then.
 
-An ordinary command runs no agent client program.
-Only a hook installation measures the version of the client that the target selects.
+No command runs an agent client program.
 
 ## Continue
 

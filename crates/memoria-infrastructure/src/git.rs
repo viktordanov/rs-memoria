@@ -2,17 +2,13 @@
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::{Mutex, OnceLock};
 use std::time::Instant;
 
 use memoria_application::ports::{AdapterError, FileKind, GitRepository};
 
-use crate::bounded_process::Supervisor;
+use crate::bounded_process::run_until;
 use crate::cat_file::{BatchError, CatFileBatch, Header, frameable};
-
-/// Captured stdout for a supervised Git command, in bytes. Supervised Git is
-/// used only for repository discovery, whose output is a few short lines.
-const SUPERVISED_OUTPUT: u64 = 1024 * 1024;
 
 pub struct GitCli {
     root: PathBuf,
@@ -20,9 +16,6 @@ pub struct GitCli {
     /// The repository's empty tree, used as an attribute source so no
     /// `.gitattributes` filter driver can run during inspection.
     empty_tree: String,
-    /// Present only for the native hook endpoint, which owns every process
-    /// it starts and must terminate them when its deadline expires.
-    supervisor: Option<Arc<Supervisor>>,
     /// The per-worktree metadata directory, resolved once. Startup asks for
     /// it and for a private path under it back to back.
     git_dir: OnceLock<String>,
@@ -126,51 +119,14 @@ fn command(cwd: &Path) -> Command {
     cmd
 }
 
-fn run_in(
-    cwd: &Path,
-    args: &[&str],
-    supervisor: Option<&Supervisor>,
-) -> Result<Output, AdapterError> {
-    let mut cmd = command(cwd);
-    cmd.args(args);
-    let Some(owner) = supervisor else {
-        return cmd.output().map_err(|e| {
-            AdapterError::new(
-                "git",
-                Some(cwd.display().to_string()),
-                format!("cannot run git {}: {e}", args.join(" ")),
-            )
-        });
-    };
-    // The endpoint owns this child: it runs in its own session, under the
-    // deadline that remains, and its group is terminated on expiry.
-    let output = owner.run(cmd, owner.remaining(), SUPERVISED_OUTPUT, true)?;
-    if output.output_truncated {
-        return Err(AdapterError::new(
+fn run_in(cwd: &Path, args: &[&str]) -> Result<Output, AdapterError> {
+    command(cwd).args(args).output().map_err(|e| {
+        AdapterError::new(
             "git",
             Some(cwd.display().to_string()),
-            format!("git {} produced more output than allowed", args.join(" ")),
-        ));
-    }
-    if output.timed_out {
-        return Err(AdapterError::new(
-            "git",
-            Some(cwd.display().to_string()),
-            format!("git {} did not finish within the deadline", args.join(" ")),
-        ));
-    }
-    let code = output.exit_code.unwrap_or(1);
-    Ok(Output {
-        status: exit_status(code),
-        stdout: output.stdout,
-        stderr: output.stderr,
+            format!("cannot run git {}: {e}", args.join(" ")),
+        )
     })
-}
-
-/// Rebuild an exit status from a supervised child's exit code.
-fn exit_status(code: i32) -> std::process::ExitStatus {
-    use std::os::unix::process::ExitStatusExt as _;
-    std::process::ExitStatus::from_raw(code << 8)
 }
 
 fn failure(args: &[&str], output: &Output) -> AdapterError {
@@ -188,30 +144,13 @@ fn failure(args: &[&str], output: &Output) -> AdapterError {
 impl GitCli {
     /// Discover the worktree root that contains `start`.
     pub fn discover(start: &Path) -> Result<GitCli, AdapterError> {
-        GitCli::discover_owned(start, None)
-    }
-
-    /// Discover under an owner that can terminate the Git children it
-    /// starts. The native hook endpoint uses this so a stalled discovery
-    /// cannot outlive its deadline.
-    pub fn discover_supervised(
-        start: &Path,
-        supervisor: Arc<Supervisor>,
-    ) -> Result<GitCli, AdapterError> {
-        GitCli::discover_owned(start, Some(supervisor))
-    }
-
-    fn discover_owned(
-        start: &Path,
-        supervisor: Option<Arc<Supervisor>>,
-    ) -> Result<GitCli, AdapterError> {
         let args = [
             "rev-parse",
             "--path-format=absolute",
             "--show-toplevel",
             "--git-common-dir",
         ];
-        let output = run_in(start, &args, supervisor.as_deref())?;
+        let output = run_in(start, &args)?;
         if !output.status.success() {
             return Err(AdapterError::new(
                 "git",
@@ -233,11 +172,7 @@ impl GitCli {
         })?;
         let common = lines.next().unwrap_or(".git");
         let root = PathBuf::from(root);
-        let empty = run_in(
-            &root,
-            &["hash-object", "-t", "tree", "/dev/null"],
-            supervisor.as_deref(),
-        )?;
+        let empty = run_in(&root, &["hash-object", "-t", "tree", "/dev/null"])?;
         if !empty.status.success() {
             return Err(failure(&["hash-object", "-t", "tree", "/dev/null"], &empty));
         }
@@ -246,7 +181,6 @@ impl GitCli {
             root,
             common_dir: PathBuf::from(common),
             empty_tree,
-            supervisor,
             git_dir: OnceLock::new(),
             history: Mutex::new(HistoryReader::Idle),
         })
@@ -263,7 +197,7 @@ impl GitCli {
         let source = format!("--attr-source={}", self.empty_tree);
         let mut full: Vec<&str> = vec![&source];
         full.extend_from_slice(args);
-        run_in(&self.root, &full, self.supervisor.as_deref())
+        run_in(&self.root, &full)
     }
 
     /// Run one NUL-separated `ls-files` listing and return its raw paths.
@@ -357,7 +291,7 @@ impl GitCli {
         let source = format!("--attr-source={}", self.empty_tree);
         let mut cmd = command(&self.root);
         cmd.args([source.as_str(), "cat-file", "--batch"]);
-        CatFileBatch::spawn(cmd, self.supervisor.clone()).ok()
+        CatFileBatch::spawn(cmd).ok()
     }
 
     /// The checks of one entry that need no object: no symlink ancestor, the
@@ -441,11 +375,6 @@ impl GitCli {
     ) -> Result<bool, Interrupted> {
         let failed = |error: BatchError| match error {
             BatchError::Protocol(_) => Interrupted::Fallback,
-            BatchError::Cancelled => Interrupted::Failed(AdapterError::new(
-                "cancelled",
-                Some("git".to_string()),
-                "the endpoint stopped before this command finished".to_string(),
-            )),
             BatchError::Deadline => Interrupted::Failed(AdapterError::new(
                 "git",
                 Some(self.root.display().to_string()),
@@ -523,7 +452,7 @@ impl GitCli {
             let mut cmd = command(&self.root);
             cmd.env("GIT_NO_REPLACE_OBJECTS", "1")
                 .args(["cat-file", "--batch"]);
-            // Its own group, as the supervised per-object read had, so a
+            // Its own group, as the bounded per-object read has, so a
             // deadline or the end of the command ends any descendant too.
             *reader = match CatFileBatch::spawn_in_own_group(cmd) {
                 Ok(batch) => HistoryReader::Running(batch),
@@ -556,7 +485,7 @@ impl GitCli {
                 *reader = HistoryReader::Idle;
                 BatchRead::Done(Err(history_limit()))
             }
-            Err(BatchError::Protocol(_) | BatchError::Cancelled) => {
+            Err(BatchError::Protocol(_)) => {
                 *reader = HistoryReader::Unavailable;
                 BatchRead::Fallback
             }
@@ -693,8 +622,7 @@ impl GitRepository for GitCli {
         let mut cmd = command(&self.root);
         cmd.env("GIT_NO_REPLACE_OBJECTS", "1")
             .args(["cat-file", "blob", &spec]);
-        let owner = Supervisor::new(deadline);
-        let output = owner.run(cmd, owner.remaining(), limit, false)?;
+        let output = run_until(cmd, deadline, limit)?;
         if output.timed_out || output.output_truncated {
             return Err(history_limit());
         }
@@ -713,8 +641,7 @@ impl GitRepository for GitCli {
             "HEAD",
             "--",
         ]);
-        let owner = Supervisor::new(deadline);
-        let output = owner.run(cmd, owner.remaining(), (limit as u64 + 1) * 66, false)?;
+        let output = run_until(cmd, deadline, (limit as u64 + 1) * 66)?;
         if output.timed_out || output.output_truncated {
             return Err(AdapterError::new(
                 "history_limit",
@@ -787,27 +714,5 @@ impl GitRepository for GitCli {
             path.push(part);
         }
         Ok(path.display().to_string())
-    }
-
-    fn main_worktree(&self) -> Result<String, AdapterError> {
-        // The common Git directory belongs to the main checkout. Its parent
-        // is that checkout's worktree root, unless this repository is the
-        // main checkout itself.
-        let common = if self.common_dir.is_absolute() {
-            self.common_dir.clone()
-        } else {
-            self.root.join(&self.common_dir)
-        };
-        let parent = common.parent().ok_or_else(|| {
-            AdapterError::new(
-                "git",
-                Some(common.display().to_string()),
-                "the common Git directory has no parent worktree",
-            )
-        })?;
-        let canonical = parent.canonicalize().map_err(|err| {
-            AdapterError::new("git", Some(parent.display().to_string()), err.to_string())
-        })?;
-        Ok(canonical.display().to_string())
     }
 }

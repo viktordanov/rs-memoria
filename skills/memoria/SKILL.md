@@ -93,7 +93,7 @@ missing_import_hint = true
 | Validate | `memoria lint`, `memoria check` |
 | State | `memoria state inspect`, `memoria state diff <OLD_LOCK> <NEW_LOCK>` |
 | Saved full export | `memoria packet view <FILE> --section <guidance\|content\|history>`, `--file <PATH>` |
-| Setup | `memoria init`, `memoria init --apply`, `memoria integrations skill\|hook\|github ...` |
+| Setup | `memoria init`, `memoria init --apply`, `memoria integrations skill\|github ...` |
 
 The global options are `--format json`, `--root <DIRECTORY>`, and `--verbose`. The [command reference](https://github.com/viktordanov/rs-memoria/blob/v0.9.0/docs/cli.md) gives every argument, diagnostic, and exit status.
 
@@ -196,7 +196,7 @@ Commands print results, warnings, and errors. Advisory hints appear only in `mem
 
 - [review-details.md](review-details.md): a `focused_candidate` mode, reuse of an earlier inspection, or a fallback reason you do not understand.
 - [saved-exports.md](saved-exports.md): a full export (`--full`), `memoria packet view`, or an owner who authorized the legacy P1 projection.
-- [integrations.md](integrations.md): a request or an error about the skill, the agent hook, or the GitHub workflow.
+- [integrations.md](integrations.md): a request or an error about the skill or the GitHub workflow.
 - [section-guidance.md](section-guidance.md): a section guide, a `section_guidance_*` diagnostic, or a request to add or move a guide.
 
 ## Limitation
