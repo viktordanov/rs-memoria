@@ -603,6 +603,19 @@ fn leading_heading(body: &str) -> Result<String, String> {
 }
 
 impl MarkdownCodec for PulldownMarkdownCodec {
+    fn code_spans(&self, bytes: &[u8]) -> Vec<(String, usize)> {
+        let Ok(text) = std::str::from_utf8(bytes) else {
+            return Vec::new();
+        };
+        Parser::new_ext(text, Options::empty())
+            .into_offset_iter()
+            .filter_map(|(event, range)| match event {
+                Event::Code(code) => Some((code.to_string(), line_of(text, range.start).line)),
+                _ => None,
+            })
+            .collect()
+    }
+
     fn parse(&self, _document: &DocumentId, bytes: &[u8]) -> ParsedDocument {
         let mut parsed = ParsedDocument::default();
         let Ok(text) = std::str::from_utf8(bytes) else {
@@ -972,6 +985,19 @@ mod tests {
             .iter()
             .map(|i| i.message.clone())
             .collect()
+    }
+
+    #[test]
+    fn code_spans_carry_their_line_and_leave_blocks_out() {
+        let text =
+            "# Doc\n\nRead `src/main.rs`,\nthen `cmd/run.rs`.\n\n```sh\ncat src/lib.rs\n```\n";
+        assert_eq!(
+            PulldownMarkdownCodec.code_spans(text.as_bytes()),
+            [
+                ("src/main.rs".to_string(), 3),
+                ("cmd/run.rs".to_string(), 4)
+            ]
+        );
     }
 
     #[test]

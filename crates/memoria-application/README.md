@@ -178,6 +178,7 @@ After a write error, `render_incomplete` identifies the remaining documents.
 `invalidate` records a reason for the documents in its captured scope.
 It does not edit those documents.
 The `lint` command examines documentation structure without writes.
+It also compares the files that a document names with the files that some document covers.
 The `check` command also requires current reviews and current imported text.
 Neither command records an acknowledgement.
 

@@ -127,7 +127,7 @@ another document can copy.
 
 | Adapter | Contract |
 | --- | --- |
-| `PulldownMarkdownCodec` | It identifies marker ranges and link locations, validates export text, parses advisory sections, and recognizes the markers that opt a Markdown file in. |
+| `PulldownMarkdownCodec` | It identifies marker ranges, link locations, and, for `lint`, code spans, validates export text, parses advisory sections, and recognizes the markers that opt a Markdown file in. |
 | `TomlConfigurationReader` | It accepts the supported TOML configuration. It refuses `section_guidance_files` in a sidecar with `configuration_invalid`, because only the root may register section guides. |
 | `JsonPacketCodec` | It encodes and decodes both review artifacts under hard limits. |
 | `LockStateStore` | It reads and writes the binary `memoria.lock` file. |

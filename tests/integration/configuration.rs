@@ -454,3 +454,56 @@ fn ignore_and_include_patterns_keep_their_released_meaning() {
     assert_eq!(code, 1);
     assert_eq!(diagnostic_codes(&value), ["configuration_invalid"]);
 }
+
+/// An allow list starts from `ignore = ["**"]`. A document can then explain
+/// a file that no document covers, and `check` stays green when that file
+/// changes. `lint` names the document and the files. A pattern that names a
+/// folder or a file is the author's decision, so it stays silent.
+#[test]
+fn lint_names_a_document_that_explains_a_file_an_allow_list_leaves_out() {
+    let project = Project::empty_repo();
+    project.write(
+        "memoria.toml",
+        "version = 3\nignore = [\"**\"]\ninclude = [\"api/**\"]\n",
+    );
+    project.write("README.md", "# Shop\n\nSee the [API](api/README.md).\n");
+    project.write(
+        "api/README.md",
+        "# API\n\n`server.go` starts here, in `api/server.go`.\nThe route `/orders` comes from `../web/routes.ts`\nand the [job](../jobs/run.go). `web/gone.ts` is an old name.\n",
+    );
+    for path in ["api/server.go", "web/routes.ts", "jobs/run.go"] {
+        project.write(path, "x\n");
+    }
+    project.canonical_loop();
+    project.commit_all("baseline");
+
+    let hints = project.lint_diagnostics("named_file_uncovered");
+    assert_eq!(hints.len(), 1, "{hints:?}");
+    assert_eq!(get_str(&hints[0], &["severity"]), "hint");
+    assert_eq!(get_str(&hints[0], &["path"]), "api/README.md");
+    assert_eq!(get_u64(&hints[0], &["line"]), 4);
+    assert_eq!(
+        strings(get(&hints[0], &["details", "files"])),
+        ["jobs/run.go", "web/routes.ts"]
+    );
+    let (code, _) = project.json(&["lint"]);
+    assert_eq!(code, 0);
+
+    // The gap the hint describes: the named file changes, and nothing is pending.
+    project.append("web/routes.ts", "y\n");
+    let (code, value) = project.verbose_json(&["check"]);
+    assert_eq!(code, 0, "{value:?}");
+    assert!(!diagnostic_codes(&value).contains(&"named_file_uncovered".to_string()));
+
+    // Including the files, or excluding them by name, settles the hint.
+    for rules in [
+        "ignore = [\"**\"]\ninclude = [\"api/**\", \"web/**\", \"jobs/**\"]\n",
+        "ignore = [\"web/**\", \"jobs/run.go\"]\n",
+    ] {
+        project.write("memoria.toml", format!("version = 3\n{rules}"));
+        assert!(
+            project.lint_diagnostics("named_file_uncovered").is_empty(),
+            "{rules}"
+        );
+    }
+}

@@ -303,6 +303,12 @@ impl ParsedDocument {
 pub trait MarkdownCodec {
     fn parse(&self, document: &DocumentId, bytes: &[u8]) -> ParsedDocument;
 
+    /// Every inline code span, with its line, in authored order. Only `lint`
+    /// reads it, so ordinary commands never pay for a second parse.
+    fn code_spans(&self, _bytes: &[u8]) -> Vec<(String, usize)> {
+        Vec::new()
+    }
+
     /// Whether a Markdown candidate opts in: valid UTF-8 with at least one
     /// recognized marker outside code. Returns the first marker line.
     fn recognizes_markers(&self, document: &DocumentId, bytes: &[u8]) -> Option<usize> {

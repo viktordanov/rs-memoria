@@ -445,6 +445,9 @@ Its `imports_outdated` and `navigation_disconnected` warnings do not fail lint.
 Its `missing_import_hint` diagnostics remain optional hints.
 The configuration key `lint.missing_import_hint: false` suppresses those hints.
 Only `lint` reports `section_pattern_empty`, a hint for each section token that matches nothing.
+Only `lint` reports `named_file_uncovered`, a hint for each document that names a file which no document covers, because a pattern such as `ignore = ["**"]` leaves it out.
+Such a file can change without making the document that explains it pending, so `details.files` lists what `include` could add.
+A name counts when it is in a code span with a `/` or in a link, and the file exists; an ignore pattern that names a folder or a file never causes the hint.
 `check` treats outdated imports as errors and fails for pending reviews.
 A changed-guidance count is a hint in `check`, and it never fails the command.
 
@@ -1599,6 +1602,7 @@ imports_outdated navigation_disconnected missing_import_hint review_pending
 review_not_pending dependencies_pending document_not_found document_invalid
 document_encoding_invalid section_mapping_invalid section_guidance_invalid
 section_guidance_unregistered section_guidance_unused section_pattern_empty
+named_file_uncovered
 handoff_not_applied handoff_absent inputs_untracked
 save_requires_document save_destination_invalid save_destination_in_project
 save_name_exhausted save_failed packet_too_large max_bytes_invalid
