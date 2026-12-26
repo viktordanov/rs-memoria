@@ -4,7 +4,10 @@
 use memoria_application::review::{
     EvidenceStatus, Relationship, RelationshipKind, ReviewManifest, ReviewMode,
 };
-use memoria_application::{error::Detail, usecases::explain::ExplainReport};
+use memoria_application::{
+    error::Detail,
+    usecases::{command, explain::ExplainReport},
+};
 use std::fmt::Write as _;
 
 /// Most lines a bounded human list shows before it points at `memoria graph`.
@@ -458,9 +461,9 @@ pub fn manifest(m: &ReviewManifest, details: bool, evidence: &[Detail]) -> Strin
         } else {
             let _ = writeln!(
                 out,
-                "  Then read the rest of the scope: {}. List the sources: memoria status --explain {}",
+                "  Then read the rest of the scope: {}. List the sources: {}",
                 rest_of_scope(sources, imports),
-                m.document
+                command("status --explain", &m.document)
             );
         }
     }
@@ -473,8 +476,8 @@ pub fn manifest(m: &ReviewManifest, details: bool, evidence: &[Detail]) -> Strin
         .collect();
     let _ = writeln!(
         out,
-        "  Guidance: memoria guidance {}{}{}",
-        m.document,
+        "  Guidance: {}{}{}",
+        command("guidance", &m.document),
         guidance_layers(m.guidance_references.len(), section_guides.len()),
         match m.guidance_changed_since_review {
             Some(true) => " (changed since the last review; apply the current text)",
@@ -532,9 +535,9 @@ pub fn manifest(m: &ReviewManifest, details: bool, evidence: &[Detail]) -> Strin
     // 9. Next.
     let _ = writeln!(
         out,
-        "Next:\n  1. Read the whole document and the listed inputs{rest}; edit {doc} if it is wrong.\n  2. After any edit, run this review again: the edit changes the token.\n  3. Record the result: memoria ack {quoted} --token {token} --reviewer <you> --note \"<why>\"",
+        "Next:\n  1. Read the whole document and the listed inputs{rest}; edit {doc} if it is wrong.\n  2. After any edit, run this review again: the edit changes the token.\n  3. Record the result: {ack} --token {token} --reviewer <you> --note \"<why>\"",
         doc = m.document,
-        quoted = memoria_application::usecases::save_artifact::shell_quote(m.document.as_str()),
+        ack = command("ack", &m.document),
         token = m.token,
         rest = if rest_remains {
             ", then the rest of the scope"
@@ -546,8 +549,8 @@ pub fn manifest(m: &ReviewManifest, details: bool, evidence: &[Detail]) -> Strin
     if budget.cut {
         let _ = writeln!(
             out,
-            "Complete hunks: memoria review {} --details",
-            m.document
+            "Complete hunks: {} --details",
+            command("review", &m.document)
         );
     }
     out
@@ -657,16 +660,21 @@ pub fn explain(p: &ExplainReport) -> String {
         // A render can restore bytes that were already reviewed, so the
         // state after it is unknown here: name only the render.
         format!(
-            "Next: memoria render {doc}. Then run memoria explain {doc} again, because the render can leave it current.",
-            doc = p.document
+            "Next: {}. Then run {} again, because the render can leave it current.",
+            command("render", &p.document),
+            command("explain", &p.document)
         )
     } else if status == "current" {
         "Next: no review needed; the document matches its last review.".to_string()
     } else {
-        format!("Next: memoria review {}", p.document)
+        format!("Next: {}", command("review", &p.document))
     };
     let _ = writeln!(out, "{next}");
-    let _ = writeln!(out, "Exact evidence: memoria explain {} --full", p.document);
+    let _ = writeln!(
+        out,
+        "Exact evidence: {} --full",
+        command("explain", &p.document)
+    );
     out
 }
 

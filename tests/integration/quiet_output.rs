@@ -274,18 +274,11 @@ fn a_failing_check_names_each_document_once_and_ends_with_the_next_command() {
         shown.lines().last().unwrap(),
         format!("Next: memoria {kind} {document}")
     );
-    // JSON states the causes once, in `data.pending`.
     let (_, value) = project.json(&["check"]);
     assert_eq!(
         get_str(&value, &["data", "next_action", "document"]),
         document
     );
-    let Json::Array(diagnostics) = get(&value, &["diagnostics"]) else {
-        panic!()
-    };
-    for diagnostic in diagnostics {
-        assert!(!has_key(get(diagnostic, &["details"]), "causes"));
-    }
 }
 
 #[test]
@@ -687,4 +680,124 @@ fn untracked_inputs_are_named_with_their_remedies_and_stay_out_of_artifacts() {
     says_so(&project.run(&["check"]), one);
     project.write(".git/info/exclude", "shot.png\n");
     assert_eq!(untracked(&project.json(&["check"]).1), Vec::<Json>::new());
+}
+
+/// Every command that a view prints runs when it is pasted into a shell,
+/// also for a path with a space.
+#[test]
+fn printed_commands_quote_a_path_with_a_space() {
+    let project = Project::empty_repo();
+    project.write(
+        "README.md",
+        "# Root\n\nSee the [library](my%20lib/README.md).\n",
+    );
+    project.write("my lib/README.md", "# Library\n\nIt parses text.\n");
+    project.write("my lib/parse.rs", "x\n");
+    project.write("memoria.toml", "version = 3\n");
+    project.canonical_loop();
+    project.append("my lib/parse.rs", "w\n");
+    let document = "my lib/README.md";
+    let quoted = "'my lib/README.md'";
+    let token = |view: &str| {
+        let start = view.find("mrv3.").expect("a token");
+        view[start..start + 21].to_string()
+    };
+    for args in [
+        &["check"][..],
+        &["review"],
+        &["review", document],
+        &["explain", document],
+        &["status", document],
+        &["guidance", document],
+    ] {
+        let view = stdout(&project.run(args));
+        for line in view.lines().filter(|line| line.contains("memoria ")) {
+            assert!(!line.contains(" my lib/README.md"), "{args:?}: {line}");
+        }
+        if args == ["check"] || args == ["review"] {
+            assert!(
+                view.contains(&format!("Next: memoria review {quoted}\n")),
+                "{args:?}: {view}"
+            );
+        }
+    }
+    // `ack` names the next document in the same form.
+    project.canonical_loop();
+    project.append("my lib/parse.rs", "y\n");
+    project.append("README.md", "\nMore.\n");
+    let view = stdout(&project.run(&["review", "README.md"]));
+    let output = project.run(&[
+        "ack",
+        "README.md",
+        "--token",
+        &token(&view),
+        "--reviewer",
+        "fixture",
+        "--note",
+        "The new line describes nothing in the code.",
+    ]);
+    assert!(
+        stdout(&output).ends_with(&format!("Next: memoria review {quoted}\n")),
+        "{}",
+        stdout(&output)
+    );
+    // A refused token names the command that prints a new one.
+    let old = token(&stdout(&project.run(&["review", document])));
+    project.append("my lib/parse.rs", "z\n");
+    let refused = project.run(&[
+        "ack",
+        document,
+        "--token",
+        &old,
+        "--reviewer",
+        "fixture",
+        "--note",
+        "The text still matches the parser.",
+    ]);
+    assert_eq!(refused.status.code(), Some(3));
+    assert!(
+        stderr(&refused).contains(&format!("`memoria review {quoted}`")),
+        "{}",
+        stderr(&refused)
+    );
+}
+
+/// With a structural error no review can run, so `check` names no review.
+#[test]
+fn a_check_with_a_structural_error_names_no_review() {
+    let project = Project::seed();
+    project.baseline();
+    project.commit_all("baseline");
+    project.git(&["mv", "README.md", "OVERVIEW.md"]);
+    let output = project.run(&["check"]);
+    assert_eq!(output.status.code(), Some(1));
+    let text = stdout(&output);
+    assert!(text.contains("structural error"), "{text}");
+    assert!(!text.contains("Next: memoria re"), "{text}");
+    assert!(
+        text.ends_with("Next: fix the structural error, then run memoria check again.\n"),
+        "{text}"
+    );
+    let (_, value) = project.json(&["check"]);
+    assert_eq!(get(&value, &["data", "next_action"]), &Json::Null);
+}
+
+/// Scripts read the causes of a pending document from its diagnostic.
+#[test]
+fn the_check_json_keeps_the_causes_in_each_diagnostic() {
+    let project = Project::seed();
+    project.baseline();
+    project.append("src/corpus/types.rs", "// change\n");
+    let (_, value) = project.json(&["check"]);
+    let Json::Array(diagnostics) = get(&value, &["diagnostics"]) else {
+        panic!("{value:?}")
+    };
+    let pending = diagnostics
+        .iter()
+        .find(|d| get_str(d, &["code"]) == "review_pending")
+        .expect("a pending document");
+    let Json::Array(causes) = get(pending, &["details", "causes"]) else {
+        panic!("{pending:?}")
+    };
+    assert_eq!(get_str(&causes[0], &["code"]), "input_changed");
 }

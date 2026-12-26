@@ -188,7 +188,7 @@ pub fn run(
         .with("sources", Detail::texts(guidance.sources))
         .bool("advisory", true)
         .text("previous_prose_unavailable_reason", "not_stored")
-        .text("command", format!("memoria guidance {document}"))
+        .text("command", super::command("guidance", &document))
         .build();
     let report = ExplainReport {
         document: document.to_string(),

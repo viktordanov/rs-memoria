@@ -157,7 +157,7 @@ pub fn report_for(snapshot: &Snapshot, document: &DocumentId) -> GuidanceReport 
             scope: dir.as_str().to_string(),
             source,
             entries: entries as u64,
-            inspect_command: format!("memoria guidance {}", dir.readme()),
+            inspect_command: super::command("guidance", dir.readme()),
         })
         .collect();
     let reviewed = snapshot

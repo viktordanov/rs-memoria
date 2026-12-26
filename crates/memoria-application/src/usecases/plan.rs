@@ -129,7 +129,7 @@ pub fn plan_from(snapshot: &Snapshot) -> ReviewPlan {
                 );
                 map.insert(
                     "guidance_command".into(),
-                    Detail::Text(format!("memoria guidance {}", status.document)),
+                    Detail::Text(super::command("guidance", &status.document)),
                 );
                 map.insert(
                     "outdated_imports".into(),

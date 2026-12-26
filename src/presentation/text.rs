@@ -8,6 +8,7 @@ use memoria_application::ports::WorkflowOperation;
 use memoria_application::usecases::ack::{AckReport, CoverReport};
 use memoria_application::usecases::agent::AgentReport;
 use memoria_application::usecases::check::CheckReport;
+use memoria_application::usecases::command;
 use memoria_application::usecases::graph::GraphReport;
 use memoria_application::usecases::init::{InitReport, TrackedDocument};
 use memoria_application::usecases::invalidate::InvalidateReport;
@@ -91,11 +92,15 @@ pub fn explain(report: &memoria_application::usecases::explain::ExplainReport) -
     super::human::detail(&mut out, &report.guidance, 1);
     out.push_str("\nGit evidence:\n");
     super::human::detail(&mut out, &Detail::List(report.evidence.clone()), 1);
-    let _ = writeln!(out, "\nRead guidance: memoria guidance {}", report.document);
     let _ = writeln!(
         out,
-        "Review packet (when ready): memoria review {} --format json",
-        report.document
+        "\nRead guidance: {}",
+        command("guidance", &report.document)
+    );
+    let _ = writeln!(
+        out,
+        "Review packet (when ready): {} --format json",
+        command("review", &report.document)
     );
     out
 }
@@ -493,7 +498,8 @@ pub fn guidance_assessment(
     let first = &report.groups[0].documents[0];
     let _ = writeln!(
         out,
-        "\nDecide which documents this change affects. Memoria records nothing until you act.\n  1. Read the current guidance: memoria guidance {first}\n  2. Compare it with its history: git log -p -- memoria.toml and the guidance files above\n  3. For each affected document or folder: memoria invalidate doc:<DOCUMENT> --reason \"<what changed>\" (or subtree:<DIRECTORY>), then review it\nDocuments you leave alone stay listed here until their next review. Do not acknowledge them to clear this list."
+        "\nDecide which documents this change affects. Memoria records nothing until you act.\n  1. Read the current guidance: {guidance}\n  2. Compare it with its history: git log -p -- memoria.toml and the guidance files above\n  3. For each affected document or folder: memoria invalidate doc:<DOCUMENT> --reason \"<what changed>\" (or subtree:<DIRECTORY>), then review it\nDocuments you leave alone stay listed here until their next review. Do not acknowledge them to clear this list.",
+        guidance = command("guidance", first)
     );
     out
 }
@@ -875,7 +881,7 @@ pub fn plan(report: &ReviewPlan) -> String {
     }
     match &report.next_action {
         Some((kind, next)) => {
-            let _ = writeln!(out, "Next: memoria {kind} {next}");
+            let _ = writeln!(out, "Next: {}", command(kind, next));
         }
         None if !report.tasks.is_empty() => {
             let _ = writeln!(
@@ -1100,11 +1106,15 @@ pub fn ack(report: &AckReport, verbose: bool) -> String {
         if stopped.worktree_dirty {
             let _ = writeln!(
                 out,
-                "To finish it, commit the reviewed bytes, then run: memoria ack {} --cover",
-                report.document
+                "To finish it, commit the reviewed bytes, then run: {} --cover",
+                command("ack", &report.document)
             );
         } else {
-            let _ = writeln!(out, "To finish it: memoria ack {} --cover", report.document);
+            let _ = writeln!(
+                out,
+                "To finish it: {} --cover",
+                command("ack", &report.document)
+            );
         }
     }
     match (report.pending_documents, &report.next_action) {
@@ -1117,8 +1127,9 @@ pub fn ack(report: &AckReport, verbose: bool) -> String {
         (left, Some((kind, document))) => {
             let _ = writeln!(
                 out,
-                "{left} {} left. Next: memoria {kind} {document}",
-                if left == 1 { "document" } else { "documents" }
+                "{left} {} left. Next: {}",
+                if left == 1 { "document" } else { "documents" },
+                command(kind, document)
             );
         }
         (left, None) => {
@@ -1222,21 +1233,26 @@ pub fn check_failed(data: &Detail) -> Option<String> {
         }
         out.push('\n');
     }
-    if !pending.is_empty() {
+    if !pending.is_empty() && structural == 0 {
         let _ = writeln!(
             out,
             "Review what your change affected before you push or hand over. Leave documents that were already pending before it, and say so."
         );
     }
-    if let Some(next) = data
+    if structural > 0 {
+        let _ = writeln!(
+            out,
+            "Next: fix the structural {}, then run memoria check again.",
+            if structural == 1 { "error" } else { "errors" }
+        );
+    } else if let Some(next) = data
         .get("next_action")
         .filter(|next| **next != Detail::Null)
     {
         let _ = writeln!(
             out,
-            "Next: memoria {} {}",
-            text_of(next, "kind"),
-            text_of(next, "document")
+            "Next: {}",
+            command(&text_of(next, "kind"), text_of(next, "document"))
         );
     } else if outdated > 0 {
         let _ = writeln!(out, "Next: memoria render");

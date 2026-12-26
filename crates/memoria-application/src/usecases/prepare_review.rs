@@ -115,7 +115,10 @@ pub fn readiness_error(snapshot: &Snapshot, document: &DocumentId) -> Result<(),
             ExitClass::Validation,
             Diagnostic::error(
                 "imports_outdated",
-                format!("{document} has outdated imports; run `memoria render {document}` first"),
+                format!(
+                    "{document} has outdated imports; run `{}` first",
+                    super::command("render", document)
+                ),
             )
             .at_path(document.as_str())
             .with_details(

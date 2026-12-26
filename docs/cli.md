@@ -423,7 +423,7 @@ Next: memoria review billing/README.md
 ```
 
 Structure errors and outdated imports keep their own diagnostics above that list.
-JSON holds the causes once, in `data.pending`, and the same step in `data.next_action`.
+JSON holds the causes in `data.pending` and the same step in `data.next_action`, which is `null` while a structural error stops every review.
 `data.lock_committed` is `false` when `memoria.lock` differs from HEAD, and `null` without a commit to compare. A passing human check says it too, because CI reads only the committed lock.
 
 `status` also shows active invalidations, uncovered files, disconnected documents, and repository boundaries.
@@ -447,7 +447,7 @@ The configuration key `lint.missing_import_hint: false` suppresses those hints.
 Only `lint` reports `section_pattern_empty`, a hint for each section token that matches nothing.
 Only `lint` reports `named_file_uncovered`, a hint for each document that names a file which no document covers, because a pattern such as `ignore = ["**"]` leaves it out.
 Such a file can change without making the document that explains it pending, so `details.files` lists what `include` could add.
-A name counts when it is in a code span with a `/` or in a link, and the file exists; an ignore pattern that names a folder or a file never causes the hint.
+A name counts when it is in a code span with a `/` or in a link, and the file exists; an ignore pattern that names a folder or a file never causes the hint, wherever it stands in the list. An imported text counts for its provider only.
 `check` treats outdated imports as errors and fails for pending reviews.
 A changed-guidance count is a hint in `check`, and it never fails the command.
 
@@ -1299,8 +1299,12 @@ memoria ack <DOCUMENT> --cover
 
 `--token` takes the token that `memoria review <DOCUMENT>` printed. No file is
 needed: the token binds the complete snapshot, so `ack` rebuilds the current
-one and compares. If anything that the review covers changed since, it refuses
-with `snapshot_changed`, exit 3, and writes nothing.
+one and compares. If they differ, it writes nothing and exits 3. A token names
+no input, so the code says what the project can still tell:
+
+- `revision_conflict`: this token already recorded a review.
+- `dependencies_pending`: a provider needs a review first.
+- `snapshot_changed`: anything else that the review covers changed.
 
 `--packet` is for a review that travels: another worktree, or a reader without
 the project. It accepts a review manifest or a full export, usually the file
@@ -1312,10 +1316,11 @@ Either way, the complete token is recomputed from the repository under the
 write lock. The report adds `token_source`: `artifact` or `argument`.
 
 `ack` records `updated` or `no-update` by comparing the document with its last
-review, so the record cannot contradict the file. `--result` counts only where
-the bytes do not answer it: for a first review, and when a rendered import
-changed, because the document's hash covers the imported text. Without the
-option, both are recorded as `updated`.
+review, so the record cannot contradict the file. A rendered import alone is
+`no-update`, because nobody edited the document. A new or removed import is
+`updated`. `--result` counts only where the bytes do not answer it: for a first
+review, and for a rendered import when Git no longer has the reviewed text.
+Without the option, both are recorded as `updated`.
 
 After the record, `ack` prints how many documents still need a review and the
 next command. JSON holds them in `data.pending_documents` and

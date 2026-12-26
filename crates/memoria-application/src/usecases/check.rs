@@ -15,7 +15,8 @@ pub struct CheckReport {
     pub structural_errors: u64,
     /// Advisory only. Changed guidance never fails `check`.
     pub guidance: super::status::GuidanceCounts,
-    /// The next executable step, as the review plan names it.
+    /// The next executable step, as the review plan names it. `None` when a
+    /// structural error stops every step.
     pub next_action: Option<(String, String)>,
     /// `false` when `memoria.lock` differs from HEAD, so a push without it
     /// fails in CI. `None` when the comparison is not possible.
@@ -87,7 +88,17 @@ pub fn run(services: &Services<'_>) -> Result<Outcome<CheckReport>, AppError> {
                     "review_pending",
                     format!("document needs review ({})", reasons.join(", ")),
                 )
-                .at_path(status.document.as_str()),
+                .at_path(status.document.as_str())
+                // The human view shows them from `data.pending`. JSON keeps
+                // them here too, because scripts read this place.
+                .with_details(
+                    DetailMap::default()
+                        .with(
+                            "causes",
+                            Detail::list(status.causes.iter().map(cause_detail)),
+                        )
+                        .build(),
+                ),
             );
         }
     }
@@ -134,7 +145,10 @@ pub fn run(services: &Services<'_>) -> Result<Outcome<CheckReport>, AppError> {
         outdated_imports: outdated,
         structural_errors,
         guidance,
-        next_action: super::plan::next_action(&snapshot, &snapshot.statuses),
+        // No review or render runs in a project with a structural error.
+        next_action: (structural_errors == 0)
+            .then(|| super::plan::next_action(&snapshot, &snapshot.statuses))
+            .flatten(),
         lock_committed: lock_committed(services, &snapshot),
     };
     if diagnostics.iter().any(|d| d.is_error()) {

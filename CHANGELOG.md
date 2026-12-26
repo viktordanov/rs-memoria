@@ -32,13 +32,13 @@ Update the executable in CI before you use this version locally. It calls a docu
 ### A shorter review
 
 - `memoria ack` takes the token that `memoria review` printed, so a review needs no saved file. `--packet` stays for a review that travels to another worktree or an offline reader. A token from before any change is refused, as before.
-- `ack` works out `updated` or `no-update` itself, by comparing the document with its last review. `--result` is optional. It counts for a first review and when only a rendered import changed.
+- `ack` works out `updated` or `no-update` itself, by comparing the document with its last review. A rendered import alone is `no-update`. `--result` is optional, and it counts only for a first review or when Git no longer has the reviewed text.
 - After the record, `ack` prints how many documents are left and the next command.
 - The skill asks for one review when the change is finished, before you push or hand over. Reviews that your own change causes are part of your task, and older ones are left and named.
 
 ### Less output to read
 
-- A failing `memoria check` prints one line for each pending document, then the next command. Before, it printed every hash of every changed file as an error. JSON holds the causes once, in `data.pending`, and adds `data.next_action`.
+- A failing `memoria check` prints one line for each pending document, then the next command. Before, it printed every hash of every changed file as an error. JSON adds `data.next_action`.
 - A passing `check` says when `memoria.lock` is not committed, because CI reads only the committed file.
 - `ack` no longer suggests `--cover` after a large review. `--verbose` still does.
 - JSON output leaves advisory hints out, as human output already did. `--verbose` and `memoria lint` return them, and `hints_omitted` counts what was left out. In a project with many links these hints were most of every response, and they pushed the `Stop` hook over its size limit. If a script reads hints from JSON, add `--verbose`.
@@ -55,6 +55,7 @@ Update the executable in CI before you use this version locally. It calls a docu
 - `check`, `ack`, and the human review warn about review inputs that Git does not track, and name the ways out. A clean checkout does not have those files, so CI could fail on a review that is current locally.
 - `memoria review --save` creates a missing folder, with mode 0700.
 - A refused note or reason names its length and the limit. A document that waits for another names the command that ends the wait.
+- Printed commands quote a path that contains a space, so they work when you paste them.
 - A project without `memoria.toml` gets "This project does not use Memoria" instead of an instruction to run `init`. The error code and exit 1 stay.
 - `memoria lint` names files that a document explains but no document covers, because a pattern such as `ignore = ["**"]` leaves them out. A change to such a file asks for no review.
 - The review names the section of a deleted file, and `Read first` says where the text about an added or removed file belongs.
