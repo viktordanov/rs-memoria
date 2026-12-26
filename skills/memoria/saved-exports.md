@@ -4,6 +4,8 @@ Load this file for a full export, for `memoria packet view`, or when the owner a
 
 ## Full exports
 
+`ack` needs no saved file in the checkout where you reviewed: it takes the printed token. Save a review only when it must travel.
+
 A full export carries every reviewed byte. It is for offline reading or for a machine that cannot open the project.
 
 1. Create a directory outside the project: `dir=$(mktemp -d)`.

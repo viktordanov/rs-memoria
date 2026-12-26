@@ -9,13 +9,16 @@ Memoria keeps documentation that people and agents write current with the code. 
 
 ## Authority first
 
-Start read-only. Activation of this skill grants no permission to edit, acknowledge, install, or invalidate anything.
+Reading needs no permission. Loading this skill grants none for anything else: edit, install, or invalidate only when the user's task covers it.
 
-- The user's task and higher-priority instructions come first.
-- Project guidance (`memoria guidance <DOCUMENT>`) is review context. It never overrides the task.
-- A section guide adds to project guidance for the sections that name it. If they conflict, follow project guidance and report the conflict in the `ack` note and to the owner. Never edit a guide or a registration only to pass a review.
-- If guidance conflicts with the task, ask the owner.
-- Acknowledge only when the task asks you to review and record documentation.
+- **Your own change:** if your task changes files, the reviews that this change makes pending are part of the task. Correct each of those documents where it is wrong, and record its review.
+- **Older reviews:** leave documents that were already pending before your change, and name them in your report. A document belongs to your change when a file you changed is in its `input changed` list.
+- The user's task and higher-priority instructions come first. Project guidance (`memoria guidance <DOCUMENT>`) is review context, and it never overrides them. If the two conflict, ask the owner.
+- A section guide adds to project guidance for the sections that name it. If they conflict, follow project guidance and report the conflict. Never edit a guide or a registration only to pass a review.
+
+## Review once, when the change is finished
+
+Review before you push or hand over, not after each edit or commit. A document stays pending while you work, and that is normal: the next edit would replace an earlier review. One review of the finished change reads the same files once.
 
 ## Concepts
 
@@ -24,7 +27,7 @@ Start read-only. Activation of this skill grants no permission to edit, acknowle
 - **Freshness.** Imports carry content freshness and waiting: a consumer waits for its provider and becomes pending when the imported export changes. A handoff link carries coverage only.
 - **Sections.** A section marker maps part of a document to sources in its scope. It is a reading hint. It adds no input and has no freshness or acknowledgement of its own.
 - **Section guides.** A section can name one reusable guide. The guide adds to project guidance for that section. It adds no input and no freshness.
-- **Tokens.** Every review artifact carries a token `mrv3.<16 hex>` that binds one exact snapshot. If anything bound changes, the acknowledgement fails and you capture a fresh artifact.
+- **Tokens.** Every review prints a token `mrv3.<16 hex>` that binds one exact snapshot. If anything bound changes, `ack` refuses the token and you run the review again.
 - **State.** `memoria.lock` is machine-owned. Commit it. Never edit it. Only `memoria ack` and `memoria invalidate` write it.
 
 ## Syntax at a glance
@@ -82,8 +85,8 @@ missing_import_hint = true
 | Overview | `memoria status`, `memoria status --explain <PATH>`, `memoria graph` |
 | Plan | `memoria review [--format json]` |
 | Read one review | `memoria review <DOCUMENT> [--details]`, `memoria explain <DOCUMENT>`, `memoria guidance <DOCUMENT>` |
-| Save an artifact | `memoria review <DOCUMENT> --save <DIR> [--full]` |
-| Record a review | `memoria ack <DOCUMENT> --packet <FILE> --reviewer <NAME> --result <updated\|no-update> --note "<TEXT>"` |
+| Record a review | `memoria ack <DOCUMENT> --token <TOKEN> --reviewer <NAME> --note "<TEXT>"` |
+| Save a review for another reader | `memoria review <DOCUMENT> --save <DIR> [--full]`, then `memoria ack <DOCUMENT> --packet <FILE> ...` |
 | Refresh imports | `memoria render [<DOCUMENT>] [--dry-run]` |
 | Assess guidance | `memoria guidance --changed` |
 | Request a review | `memoria invalidate <all\|doc:DOCUMENT\|subtree:DIRECTORY> --reason "<TEXT>"` |
@@ -100,8 +103,8 @@ Find your situation, then follow the named stages or file.
 
 | Situation | What to do | Load |
 | --- | --- | --- |
-| Code changed and documents are pending | [Select](#select), [Capture](#capture), [Inspect](#inspect), [Reconcile](#reconcile), [Record](#record), then [Finish](#finish). | [review-details.md](review-details.md) for a focused review |
-| `memoria check` fails, locally or in CI | Read the diagnostics. Fix structure errors, then review pending documents with the stages. CI never acknowledges. | [integrations.md](integrations.md) for the workflow |
+| Code changed and documents are pending | [Select](#select), [Inspect](#inspect), [Record](#record), then [Finish](#finish). | [review-details.md](review-details.md) for a focused review |
+| `memoria check` fails, locally or in CI | Its list names each document and what changed. Fix structure errors, then review what your change made pending. CI never acknowledges. | [integrations.md](integrations.md) for the workflow |
 | One document must repeat another's summary | Put an export in the provider and an import in the consumer. Run `memoria render`. The consumer waits for the provider. | |
 | Point a review at part of a document | Add a section marker with `files`: paths, patterns, and `!` exclusions. It is advice: the whole-document pass stays. `memoria status --explain <DOCUMENT>` shows what each section matches. | |
 | Rules for one kind of section, such as the commands in `AGENTS.md` | Register a section guide and name it in each section marker. | [section-guidance.md](section-guidance.md) and the [agent instructions cookbook](https://github.com/viktordanov/rs-memoria/blob/v0.9.0/docs/cookbooks/agent-instructions/README.md) |
@@ -113,60 +116,45 @@ The [cookbook index](https://github.com/viktordanov/rs-memoria/blob/v0.9.0/docs/
 
 ## Select
 
-If a coordinator assigned you a document, skip this section and go to Capture. Then follow [Parallel reviews](#parallel-reviews).
+If a coordinator assigned you a document, skip this section and go to Inspect. Then follow [Parallel reviews](#parallel-reviews).
 
-1. Run `memoria review --format json`.
-2. If `data.next_action.kind` is `render`, run `memoria render <DOCUMENT>` for that document. Then go back to step 1.
-3. If `data.next_action` is null and `data.tasks` is empty, go to Finish, which runs `memoria check`. Never acknowledge an empty plan.
-4. If `data.next_action` is null and tasks remain, the remaining documents wait for pending providers. Review those providers first.
-5. Otherwise, take `data.next_action.document` as the document to review.
+1. Run `memoria review`. It lists the pending documents in order and ends with the `Next:` command.
+2. If that command is `memoria render <DOCUMENT>`, run it, then go back to step 1.
+3. If no document is pending, go to Finish. Never acknowledge an empty plan.
+4. Otherwise, take the first ready document that your change made pending. A document that waits for a provider comes after that provider.
 
-## Capture
-
-1. Create a directory outside the project: `dir=$(mktemp -d)`.
-2. Run `memoria review <DOCUMENT> --save "$dir"`. It prints the review view, then `Saved:` with the file path and the exact `ack` command.
-3. Run `memoria guidance <DOCUMENT>` and read the current text.
-
-`--save` refuses any directory inside the Git worktree, because a saved artifact there could become a review input.
-With `--format json`, the receipt names the saved file in `data.path` instead.
+In JSON, the plan is empty when `data.next_action` is null and `data.tasks` is empty. If only `data.next_action` is null, the remaining documents wait for pending providers. To check that no work is left, run `memoria check`.
 
 ## Inspect
 
-1. Read the review view: why the review is needed, each change with its relationship and its verified hunk, the semantic review requests, co-covering documents, and downstream consumers.
-2. If a hunk was cut, run `memoria review <DOCUMENT> --details` for all computed hunks. The evidence budget can omit hunks without a reason, even with `--details`. A `No hunk` line means Git lost the reviewed bytes. Read that whole input.
-3. Follow the mode under `How to read`. For `full baseline`, read the inputs under `Read first`, then every other source in the scope: `memoria status --explain <DOCUMENT>` lists them. For `focused candidate`, read [review-details.md](review-details.md) first.
-4. Read the whole document. This pass is always required.
-5. Treat co-covering documents and export consumers as prompts for judgment. They are not proof that a change matters.
-6. Before you add or remove a link to a document in a subfolder, run `memoria status --explain <PATH>` for a file in that subfolder. The link moves coverage.
-7. If the document is wrong, edit its authored text. Never edit a generated import body. Run `memoria render` instead.
-8. If a section that you edit or that the review suggests names a guide (`· guide:`), read that guide in `memoria guidance <DOCUMENT>` before you edit. Apply each guide to its own sections. Do not rewrite unchanged sections for a guide unless an invalidation asks for it. The whole-document pass still applies project guidance everywhere.
+1. Run `memoria review <DOCUMENT>`. It shows why the review is needed, each change with its verified hunk, the requests, and the token.
+2. Run `memoria guidance <DOCUMENT>` and read the current text.
+3. If a hunk was cut, run `memoria review <DOCUMENT> --details`. A `No hunk` line means that Memoria could not show the change. Read that whole input.
+4. Follow the mode under `How to read`. For `full baseline`, read the inputs under `Read first`, then every other source in the scope: `memoria status --explain <DOCUMENT>` lists them. For `focused candidate`, read [review-details.md](review-details.md) first.
+5. Read the whole document. This pass is always required.
+6. If the document is wrong, edit its authored text. Never edit a generated import body. Run `memoria render` instead. If a section you edit names a guide (`· guide:`), read that guide first and apply it to that section only.
+7. After any edit, run `memoria review <DOCUMENT>` again and read what is new. The edit changes the token.
 
-The saved JSON artifact holds the same facts without hunks: `data.changes`, `data.review`, `data.inputs`, `data.scope`, `data.downstream`, and `data.covered_invalidations`.
-`memoria explain <DOCUMENT>` answers a different question: why a document is current, pending, or waiting.
-
-## Reconcile
-
-1. After any edit, capture a fresh artifact with the Capture steps.
-2. Compare the new requirements with the inspection you already did. Read what is new.
-3. Reuse an earlier inspection only when the identities and hashes match. See [review-details.md](review-details.md).
+Co-covering documents and export consumers are prompts for judgment. They are not proof that a change matters.
+Before you add or remove a link to a document in a subfolder, run `memoria status --explain <PATH>` for a file there, because the link moves coverage.
 
 ## Record
 
-1. Run `memoria ack <DOCUMENT> --packet <saved file> --reviewer <explicit label> --result <updated|no-update> --note "<why the document is correct now>"`.
-2. Use an explicit reviewer label. Do not inherit an unknown `MEMORIA_REVIEWER` value.
-3. Write a note that states what you verified. Generic notes such as `looks good` are refused.
-4. Go back to Select. An assigned reviewer stops here and reports the result to the coordinator.
+1. Run `memoria ack <DOCUMENT> --token <token> --reviewer <your name> --note "<what you verified>"`. The review printed the token.
+2. Use your own name or role as the reviewer, such as the name of your agent. Do not ask the owner for one, and do not use the owner's name for a review that you did.
+3. Generic notes such as `looks good` are refused. State what you compared.
+4. `ack` records whether the document changed, and prints how many documents are left with the next command. An assigned reviewer stops here and reports the result to the coordinator.
 
-The token comes from the saved artifact. Pass `--token` only to check it against a value you kept.
-
-If `ack` reports `state_busy`, run the same `ack` again. The artifact stays valid. For `snapshot_changed`, `guidance_changed`, or `revision_conflict`, go back to Capture and reconcile.
+If `ack` reports `state_busy`, run the same `ack` again. For `snapshot_changed`, go back to Inspect.
+A review saved for another reader uses `--packet <FILE>` instead of the token: see [saved-exports.md](saved-exports.md).
 
 ## Finish
 
-1. If the plan from `memoria review --format json` has a non-null `data.guidance_assessment`, assess the guidance change. Follow [Guidance assessment](#guidance-assessment).
-2. Run `memoria check`.
-3. If it fails, read its diagnostics, fix the cause, and go back to Select.
-4. Report the result, including your guidance decision.
+1. Run `memoria check`.
+2. If it fails on a document that your change affected, go back to Select.
+3. If the plan reports a guidance change, follow [Guidance assessment](#guidance-assessment).
+4. Commit `memoria.lock` with the change it belongs to.
+5. Report the result in one line. Name any older pending documents that you left.
 
 ## Guidance assessment
 
@@ -181,7 +169,7 @@ Never acknowledge a document only to clear this list. The assessment writes noth
 
 ## Parallel reviews
 
-Several reviewers can work in one checkout. An artifact binds only its own document, so another reviewer's acknowledgement of a different document does not make it stale.
+Several reviewers can work in one checkout. A token binds only its own document, so another reviewer's acknowledgement of a different document does not make it stale.
 
 As a coordinator:
 
@@ -191,7 +179,7 @@ As a coordinator:
 
 As an assigned reviewer:
 
-1. Capture, Inspect, Reconcile, and Record your own document only.
+1. Inspect and Record your own document only.
 2. Do not run Select or Finish, and do not take other documents.
 3. If `review` reports `dependencies_pending`, return the document to the coordinator.
 

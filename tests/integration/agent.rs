@@ -74,7 +74,7 @@ fn assert_skill_package(dir: &std::path::Path) {
             .position(|h| *h == format!("## {name}"))
             .unwrap_or_else(|| panic!("stage {name} in {headings:?}"))
     };
-    let order: Vec<usize> = ["Select", "Capture", "Inspect", "Reconcile", "Record"]
+    let order: Vec<usize> = ["Select", "Inspect", "Record", "Finish"]
         .iter()
         .map(|name| stage(name))
         .collect();
@@ -94,12 +94,19 @@ fn assert_skill_package(dir: &std::path::Path) {
         "{select}"
     );
     assert!(!select.contains("memoria ack"), "{select}");
-    // Record acknowledges from the saved packet without a mandatory token.
+    // Record acknowledges with the printed token and needs no saved file.
     let record_stage = section("Record");
-    for needle in ["memoria ack", "--packet", "--reviewer", "--note"] {
+    for needle in ["memoria ack", "--token <token>", "--reviewer", "--note"] {
         assert!(record_stage.contains(needle), "Record holds {needle}");
     }
-    assert!(!record_stage.contains("--token <"), "{record_stage}");
+    assert!(!record_stage.contains("--result"), "{record_stage}");
+    // Reviews that a change causes belong to it; older ones do not.
+    let authority = section("Authority first");
+    assert!(
+        authority.contains("reviews that this change makes pending are part of the task"),
+        "{authority}"
+    );
+    assert!(authority.contains("already pending"), "{authority}");
     // The concepts teach the folder-scope and handoff rule and separate reviews.
     let concepts = section("Concepts");
     assert!(
