@@ -59,8 +59,8 @@ ARCHIVE_DEADLINE_SECONDS = 30
 CONNECT_TIMEOUT_SECONDS = 10
 MAX_TIME_SECONDS = 60
 #: Attempts for a transient transport failure, a 429 or a 5xx response.
-MAX_ATTEMPTS = 3
-#: Delay before each retry, in seconds.
+MAX_ATTEMPTS = 4
+#: Delay before the first retry, in seconds. Each later delay doubles.
 RETRY_DELAY_SECONDS = 2
 
 #: The executable must answer `--version` inside this many seconds.
@@ -551,6 +551,10 @@ def _transient(code: int) -> bool:
     return code == 429 or 500 <= code <= 599
 
 
+def _pause(attempt: int) -> None:
+    time.sleep(RETRY_DELAY_SECONDS * 2 ** (attempt - 1))
+
+
 def download(env: Mapping[str, str], url: str, destination: str, limit: int, what: str) -> bytes:
     """Download one HTTPS resource into `destination` and return its bytes.
 
@@ -599,6 +603,20 @@ def download(env: Mapping[str, str], url: str, destination: str, limit: int, wha
             code = int(status[0])
         except ValueError:
             code = 0
+        # Judge the HTTP status before curl's own exit status. An error page
+        # above the byte bound makes curl exit 63, which would otherwise hide a
+        # transient 5xx or a missing asset.
+        if code == 404:
+            raise SetupError(
+                "asset_missing",
+                f"{what}: {url} does not exist; publish that exact version and architecture asset",
+            )
+        if code >= 400:
+            last = SetupError("download_failed", f"{what}: HTTP {code} for {url}")
+            if _transient(code) and attempt < MAX_ATTEMPTS:
+                _pause(attempt)
+                continue
+            raise last
         if completed.returncode != 0:
             # The response body is never printed: it is unverified remote text.
             # Only the first line of curl's own diagnostic reaches the log.
@@ -609,24 +627,13 @@ def download(env: Mapping[str, str], url: str, destination: str, limit: int, wha
             )
             if completed.returncode in (6, 7, 28, 35, 52, 55, 56):
                 if attempt < MAX_ATTEMPTS:
-                    time.sleep(RETRY_DELAY_SECONDS)
+                    _pause(attempt)
                     continue
-            raise last
-        if code == 404:
-            raise SetupError(
-                "asset_missing",
-                f"{what}: {url} does not exist; publish that exact version and architecture asset",
-            )
-        if code >= 400:
-            last = SetupError("download_failed", f"{what}: HTTP {code} for {url}")
-            if _transient(code) and attempt < MAX_ATTEMPTS:
-                time.sleep(RETRY_DELAY_SECONDS)
-                continue
             raise last
         if not os.path.isfile(destination):
             last = SetupError("download_failed", f"{what}: no content was stored from {url}")
             if attempt < MAX_ATTEMPTS:
-                time.sleep(RETRY_DELAY_SECONDS)
+                _pause(attempt)
                 continue
             raise last
         size = os.path.getsize(destination)
@@ -638,7 +645,7 @@ def download(env: Mapping[str, str], url: str, destination: str, limit: int, wha
         if size == 0:
             last = SetupError("download_failed", f"{what}: {url} returned an empty response")
             if attempt < MAX_ATTEMPTS:
-                time.sleep(RETRY_DELAY_SECONDS)
+                _pause(attempt)
                 continue
             raise last
         with open(destination, "rb") as handle:

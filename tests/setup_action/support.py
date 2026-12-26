@@ -292,6 +292,9 @@ if route is None:
 exit_code = route.get("exit", 0)
 if exit_code:
     sys.stderr.write(route.get("stderr", "transport failure") + "\\n")
+    # Real curl prints the status it received even when the transfer then fails.
+    if "status" in route:
+        print(route["status"])
     raise SystemExit(exit_code)
 
 status = route.get("status", 200)

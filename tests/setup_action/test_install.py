@@ -10,6 +10,7 @@ import io
 import os
 import time
 import tempfile
+import types
 import unittest
 from pathlib import Path
 
@@ -203,6 +204,39 @@ class TransportTests(Runner):
                 error = self.refuse()
                 self.assertEqual(error.code, "download_failed")
                 self.assertEqual(len(self.requested()), sm.MAX_ATTEMPTS)
+
+    def test_retries_a_server_error_whose_page_exceeds_the_byte_bound(self) -> None:
+        # curl exits 63 for an error page above --max-filesize, although the
+        # response itself is a transient 5xx.
+        self.no_retry_delay()
+        self.serve(
+            {f"{URL}.sha256": {"exit": 63, "status": 504, "stderr": "Maximum file size exceeded"}}
+        )
+        error = self.refuse()
+        self.assertEqual(error.code, "download_failed")
+        self.assertIn("HTTP 504", error.message)
+        self.assertEqual(len(self.requested()), sm.MAX_ATTEMPTS)
+
+    def test_a_missing_asset_with_a_large_error_page_is_named_as_missing(self) -> None:
+        self.serve({f"{URL}.sha256": {"exit": 63, "status": 404}})
+        self.assertEqual(self.refuse().code, "asset_missing")
+        self.assertEqual(len(self.requested()), 1)
+
+    def test_does_not_retry_an_oversized_successful_response(self) -> None:
+        self.serve({f"{URL}.sha256": {"exit": 63, "status": 200}})
+        self.assertEqual(self.refuse().code, "download_failed")
+        self.assertEqual(len(self.requested()), 1)
+
+    def test_waits_longer_before_each_retry(self) -> None:
+        # Replace the script's own clock only: `subprocess` also calls
+        # `time.sleep` while it waits for a child with a timeout.
+        pauses: list[float] = []
+        self.addCleanup(setattr, sm, "time", sm.time)
+        sm.time = types.SimpleNamespace(sleep=pauses.append, monotonic=sm.time.monotonic)
+        self.serve({f"{URL}.sha256": {"status": 503}})
+        self.refuse()
+        self.assertEqual(len(pauses), sm.MAX_ATTEMPTS - 1)
+        self.assertEqual(pauses, sorted(set(pauses)), "each pause is longer than the last")
 
     def test_does_not_retry_a_forbidden_response(self) -> None:
         self.serve({f"{URL}.sha256": {"status": 403}})
