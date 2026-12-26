@@ -570,8 +570,8 @@ The hunks are human context only. The manifest, the JSON output, and the saved a
 ### A complete manifest
 
 This is one captured `review_manifest` envelope, exactly as the built
-executable wrote it for the [worked example](../README.md#scope-and-handoffs)
-of change A: `auth/login.rs` changed after every document was acknowledged.
+executable wrote it for a small project in which `auth/login.rs` changed
+after every document was acknowledged.
 The document is the opted-in `auth/flows.md`, whose section `login` maps that
 source, so the review is a focused candidate with one suggested section.
 `auth/README.md` covers the same folder, so it appears as a co-covering
