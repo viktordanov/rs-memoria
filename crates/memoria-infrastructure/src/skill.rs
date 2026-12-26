@@ -1621,6 +1621,34 @@ mod tests {
         assert!(!parent.join(TXN_FILE).exists());
     }
 
+    /// Create the FIFO in-process: forking a helper while other tests hold
+    /// advisory locks would briefly duplicate their lock descriptors.
+    #[cfg(not(target_vendor = "apple"))]
+    fn make_fifo(path: &Path) {
+        rustix::fs::mknodat(
+            rustix::fs::CWD,
+            path,
+            rustix::fs::FileType::Fifo,
+            rustix::fs::Mode::RUSR | rustix::fs::Mode::WUSR,
+            0,
+        )
+        .unwrap();
+    }
+
+    /// `rustix` has no `mknodat` on Apple systems. The standard library starts
+    /// a helper with `posix_spawn` there, which closes close-on-exec lock
+    /// descriptors in the child instead of holding them between fork and exec.
+    #[cfg(target_vendor = "apple")]
+    fn make_fifo(path: &Path) {
+        assert!(
+            std::process::Command::new("mkfifo")
+                .arg(path)
+                .status()
+                .unwrap()
+                .success()
+        );
+    }
+
     #[test]
     fn substituted_managed_entries_are_detected_by_kind_without_being_opened() {
         let dir = tempfile::tempdir().unwrap();
@@ -1629,16 +1657,7 @@ mod tests {
         install(&store, &text).unwrap();
         // A FIFO in place of SKILL.md: classification terminates and reports a conflict.
         fs::remove_file(parent.join("memoria/SKILL.md")).unwrap();
-        // Create the FIFO in-process: forking a helper while other tests hold
-        // advisory locks would briefly duplicate their lock descriptors.
-        rustix::fs::mknodat(
-            rustix::fs::CWD,
-            parent.join("memoria/SKILL.md"),
-            rustix::fs::FileType::Fifo,
-            rustix::fs::Mode::RUSR | rustix::fs::Mode::WUSR,
-            0,
-        )
-        .unwrap();
+        make_fifo(&parent.join("memoria/SKILL.md"));
         assert!(
             store.is_managed_package("skills/memoria"),
             "still a recognized (edited) package"
