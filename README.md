@@ -56,7 +56,7 @@ Each row is a reason to arrive. The [cookbooks](docs/cookbooks/README.md) show e
 | When you need to… | Memoria… | Read |
 | --- | --- | --- |
 | Find every explanation that a feature change touches | Makes each document whose scope holds a changed file pending, in review order. | [Review workflow](docs/workflow.md) |
-| Block a merge until the documentation reviews are done | Fails `memoria check` in CI while a review is pending. | [GitHub Actions](docs/github-actions.md) |
+| Block a merge until its documentation reviews are done | Fails `memoria check` in CI while a document that the change touched is pending. | [GitHub Actions](docs/github-actions.md) |
 | Give an agent one bounded review handoff | Shows what changed, what to read, and which guidance applies in one view. The agent skill teaches the procedure. | [Agent integrations](docs/agents.md) |
 | Keep `AGENTS.md` and `CLAUDE.md` current | Tracks each file, and adds shared writing rules to the review of each section that names them. | [Agent instructions cookbook](docs/cookbooks/agent-instructions/README.md) |
 | Repeat one summary in several documents | Copies an export into each import with `memoria render`, and schedules the provider's review first. | [Concepts](docs/concepts.md) |
@@ -217,7 +217,7 @@ The cookbook's test runs these commands and compares each output with its page. 
 | Record the result with the token that the review printed | `memoria ack <DOCUMENT> --token <TOKEN> --reviewer <NAME> --note "..."` |
 | Refresh imported summaries | `memoria render` |
 | Request a review with a reason | `memoria invalidate doc:<DOCUMENT> --reason "..."` |
-| Validate structure, or gate CI | `memoria lint`, `memoria check` |
+| Validate structure, or gate CI | `memoria lint`, `memoria check`, `memoria check --base main` for your own change |
 | See documents, handoffs, and imports as a graph | `memoria graph` |
 
 Every command accepts `--format json`. On a terminal, human output is in color; pipes, CI logs, and agents get plain text. The [complete command list](#command-line-interface) is below, and the [command reference](docs/cli.md) covers every argument, diagnostic, and exit status.
@@ -431,9 +431,9 @@ memoria integrations github install
 memoria integrations github install --apply
 ```
 
-The generated workflow calls the first-party `setup-memoria` Action, which downloads a verified prebuilt executable for the runner — x64 or ARM64 — instead of compiling Memoria from source. Then it runs `memoria check`. Memoria never adopts or overwrites a workflow file it does not own, and a pending check still means a person reviews the documentation locally. The check blocks a merge only when you [make it a required status check](docs/github-actions.md#2-first-installation).
+The generated workflow calls the first-party `setup-memoria` Action, which downloads a verified prebuilt executable for the runner — x64 or ARM64 — instead of compiling Memoria from source. Then it runs `memoria check`. A pull request fails only for documents that it touched, and the default branch needs every review. Memoria never adopts or overwrites a workflow file it does not own, and a pending check still means a person reviews the documentation locally. The check blocks a merge only when you [make it a required status check](docs/github-actions.md#2-first-installation).
 
-The first command is a preview. It works in any project, even one Memoria has never seen: it prints the file it would write, names anything still missing, and changes nothing. The second command writes, so it needs an initialized project — the generated job runs `memoria check`. Author the root README first, then run `memoria init --apply`. The workflow pins one exact Memoria version. Configuration version 3 needs Memoria 0.7.0 or later, so the pinned version must be 0.7.0 or newer, and a pinned release must be published before the workflow can pass. A build writes its own version into the workflow. The [GitHub Actions guide](docs/github-actions.md) covers the pins, the checksum, the ownership record, and what each state means.
+The first command is a preview. It works in any project, even one Memoria has never seen: it prints the file it would write, names anything still missing, and changes nothing. The second command writes, so it needs an initialized project — the generated job runs `memoria check`. Author the root README first, then run `memoria init --apply`. The workflow pins one exact Memoria version. It must be the version that writes the workflow or a later one, and that release must be published before the workflow can pass. A build writes its own version into the workflow. The [GitHub Actions guide](docs/github-actions.md) covers the pins, the checksum, the ownership record, and what each state means.
 
 ## Install options
 

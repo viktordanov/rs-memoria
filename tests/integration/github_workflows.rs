@@ -99,56 +99,148 @@ fn the_install_output_says_when_the_check_blocks_a_merge() {
     );
 }
 
-/// The shell block of the summary step, as the runner would execute it.
-fn summary_script(workflow: &str) -> String {
+/// One run of the check step, as the runner executes it for an event.
+struct Event<'a> {
+    name: &'a str,
+    ref_type: &'a str,
+    ref_name: &'a str,
+}
+
+/// The exit status, the log, and the summary page of the job.
+fn run_check_step(project: &Project, event: &Event) -> (i32, String, String) {
+    let workflow = project.read_string(WORKFLOW);
     let (_, step) = workflow
-        .split_once("      - name: Show what needs a review\n")
-        .expect("the workflow has a summary step");
-    let (_, block) = step.split_once("        run: |\n").expect("a run block");
-    block
+        .split_once("      - name: Check the documentation\n")
+        .expect("the workflow has a check step");
+    let (environment, block) = step.split_once("        run: |\n").expect("a run block");
+    assert_eq!(
+        environment,
+        "        env:\n          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}\n"
+    );
+    let script: String = block
         .lines()
         .map(|line| format!("{}\n", line.strip_prefix("          ").unwrap_or(line)))
-        .collect()
+        .collect();
+    let runner = tempfile::tempdir().unwrap();
+    let summary = runner.path().join("summary.md");
+    fs::write(&summary, "").unwrap();
+    let binaries = std::path::Path::new(common::memoria_bin())
+        .parent()
+        .unwrap();
+    let path = format!(
+        "{}:{}",
+        binaries.display(),
+        std::env::var("PATH").unwrap_or_default()
+    );
+    let output = project
+        .isolated_command("bash")
+        .args(["-e", "-c", &script])
+        .current_dir(&project.root)
+        .env("PATH", path)
+        .env("DEFAULT_BRANCH", "main")
+        .env("GITHUB_EVENT_NAME", event.name)
+        .env("GITHUB_REF_TYPE", event.ref_type)
+        .env("GITHUB_REF_NAME", event.ref_name)
+        .env("RUNNER_TEMP", runner.path())
+        .env("GITHUB_STEP_SUMMARY", &summary)
+        .output()
+        .unwrap();
+    assert_eq!(stderr(&output), "");
+    (
+        output.status.code().unwrap(),
+        stdout(&output),
+        fs::read_to_string(&summary).unwrap(),
+    )
+}
+
+const PULL_REQUEST: Event = Event {
+    name: "pull_request",
+    ref_type: "branch",
+    ref_name: "7/merge",
+};
+const BRANCH: Event = Event {
+    name: "push",
+    ref_type: "branch",
+    ref_name: "work",
+};
+const DEFAULT_BRANCH: Event = Event {
+    name: "push",
+    ref_type: "branch",
+    ref_name: "main",
+};
+const TAG: Event = Event {
+    name: "push",
+    ref_type: "tag",
+    ref_name: "v1.0.0",
+};
+
+/// A pull request and a branch answer for their own change. The default
+/// branch and a tag answer for every document.
+#[test]
+fn the_workflow_asks_a_pull_request_only_for_its_own_reviews() {
+    let project = initialized();
+    install(&project);
+    project.canonical_loop();
+    project.git(&["checkout", "-q", "-B", "main"]);
+    project.commit_all("reviewed");
+    project.append("src/execution/runner.rs", "// changed on main\n");
+    project.commit_all("a change without its review");
+    project.git(&["update-ref", "refs/remotes/origin/main", "main"]);
+
+    // The branch changes something else, and main moves on.
+    project.git(&["checkout", "-q", "-b", "work"]);
+    project.append("src/corpus/types.rs", "// changed on the branch\n");
+    project.commit_all("change the corpus");
+    let merge = |project: &Project| {
+        project.git(&["checkout", "-q", "--detach", "main"]);
+        project.git(&["merge", "-q", "--no-ff", "--no-edit", "work"]);
+    };
+
+    merge(&project);
+    let (code, log, summary) = run_check_step(&project, &PULL_REQUEST);
+    assert_eq!(code, 1, "{log}");
+    let own = "  src/corpus/README.md · input changed: src/corpus/types.rs\n";
+    let older =
+        "Older, not from your change: 1 document needs review\n  src/execution/README.md · ";
+    assert!(log.contains("FAILED: 1 document needs review\n"), "{log}");
+    assert!(log.contains(own) && log.contains(older), "{log}");
+    assert!(log.ends_with("Next: memoria review src/corpus/README.md\n"));
+    // The summary page shows the same list, inside a code block.
+    assert!(
+        summary.starts_with("### `memoria check` failed\n"),
+        "{summary}"
+    );
+    let shown: String = log.lines().map(|line| format!("    {line}\n")).collect();
+    assert!(summary.ends_with(&shown), "{summary}");
+
+    project.git(&["checkout", "-q", "work"]);
+    assert_eq!(run_check_step(&project, &BRANCH).0, 1);
+    project.ack_ok("src/corpus/README.md");
+    project.commit_all("review the corpus");
+    let (code, log, summary) = run_check_step(&project, &BRANCH);
+    assert_eq!((code, summary.as_str()), (0, ""), "{log}");
+    assert!(log.contains(older), "{log}");
+    merge(&project);
+    let (code, log, summary) = run_check_step(&project, &PULL_REQUEST);
+    assert_eq!((code, summary.as_str()), (0, ""), "{log}");
+
+    // The older review stays visible where everybody shares it.
+    for event in [&DEFAULT_BRANCH, &TAG] {
+        let (code, log, _) = run_check_step(&project, event);
+        assert_eq!(code, 1, "{log}");
+        assert!(log.contains("src/execution/README.md"), "{log}");
+        assert!(!log.contains("Older"), "{log}");
+    }
 }
 
 /// A failed check leaves the documents and the next command on the summary
-/// page of the job. The step also reports a structural error, and it never
-/// fails on its own.
+/// page of the job, also for a structural error.
 #[test]
-fn a_failed_check_writes_the_review_queue_to_the_job_summary() {
+fn a_failed_check_writes_the_reviews_to_the_job_summary() {
     let project = initialized();
     install(&project);
-    let workflow = project.read_string(WORKFLOW);
-    assert!(
-        workflow.contains(
-            "      - run: memoria check\n        id: check\n      - name: Show what needs a review\n        if: failure() && steps.check.outcome == 'failure'\n"
-        ),
-        "{workflow}"
-    );
-    let summary = project.root.join(".git/summary.md");
-    let run_step = |project: &Project| {
-        let _ = fs::remove_file(&summary);
-        let binaries = std::path::Path::new(common::memoria_bin())
-            .parent()
-            .unwrap();
-        let path = format!(
-            "{}:{}",
-            binaries.display(),
-            std::env::var("PATH").unwrap_or_default()
-        );
-        let output = project
-            .isolated_command("bash")
-            .args(["-e", "-c", &summary_script(&workflow)])
-            .current_dir(&project.root)
-            .env("PATH", path)
-            .env("GITHUB_STEP_SUMMARY", &summary)
-            .output()
-            .unwrap();
-        assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
-        fs::read_to_string(&summary).unwrap()
-    };
-
-    let text = run_step(&project);
+    let (code, _, text) = run_check_step(&project, &DEFAULT_BRANCH);
+    assert_eq!(code, 1);
     assert!(text.starts_with("### `memoria check` failed\n"), "{text}");
     assert!(text.contains("README.md"), "{text}");
     assert!(text.contains("memoria review "), "the next command: {text}");
@@ -165,7 +257,7 @@ fn a_failed_check_writes_the_review_queue_to_the_job_summary() {
             .0,
         0
     );
-    let text = run_step(&project);
+    let (_, _, text) = run_check_step(&project, &DEFAULT_BRANCH);
     let (_, block) = text.split_once("records a review.\n\n").expect("the block");
     assert!(block.contains("README.md"), "{block}");
     for line in block.lines() {
@@ -174,27 +266,45 @@ fn a_failed_check_writes_the_review_queue_to_the_job_summary() {
 
     // A broken marker stops the review too. The summary names it.
     project.append("README.md", "\n<!-- memoria:export id=\"open\" -->\n");
-    let text = run_step(&project);
+    let (code, _, text) = run_check_step(&project, &DEFAULT_BRANCH);
+    assert_eq!(code, 1);
     assert!(text.contains("marker_unclosed"), "{text}");
 }
 
+/// Replace the installed workflow and its record with the ones that an older
+/// release wrote for `version`.
+fn write_template_1(project: &Project, version: &str) -> String {
+    let own = env!("CARGO_PKG_VERSION");
+    let current = project.read_string(WORKFLOW);
+    let (before, _) = current
+        .split_once("      - name: Check the documentation\n")
+        .unwrap();
+    let old = format!("{before}      - run: memoria check\n")
+        .replace("          fetch-depth: 0\n", "")
+        .replace(own, version);
+    project.write(WORKFLOW, &old);
+    let mut record = common::parse_json(&project.read(RECORD));
+    for (key, value) in [
+        ("template_version", Json::Number(1)),
+        ("expected_workflow", Json::String(old.clone())),
+        ("binary_version", Json::String(version.to_string())),
+        ("installer_version", Json::String(version.to_string())),
+        ("action_ref", Json::String(format!("v{version}"))),
+    ] {
+        common::set_path(&mut record, &[key], value);
+    }
+    project.write(RECORD, memoria_infrastructure::json::to_pretty(&record));
+    old
+}
+
 /// A workflow from an older release has template 1. It stays managed, and
-/// `upgrade` adds the summary step.
+/// `upgrade` replaces its check step.
 #[test]
 fn a_template_1_workflow_is_outdated_and_upgrades() {
     let project = initialized();
     install(&project);
     let current = project.read_string(WORKFLOW);
-    let (before, _) = current.split_once("        id: check\n").unwrap();
-    project.write(WORKFLOW, before);
-    let mut record = common::parse_json(&project.read(RECORD));
-    common::set_path(&mut record, &["template_version"], Json::Number(1));
-    common::set_path(
-        &mut record,
-        &["expected_workflow"],
-        Json::String(before.to_string()),
-    );
-    project.write(RECORD, memoria_infrastructure::json::to_pretty(&record));
+    write_template_1(&project, "0.9.0");
 
     let (code, value) = project.json(&["integrations", "github", "status"]);
     assert_eq!(code, 0, "{value:?}");
@@ -210,6 +320,30 @@ fn a_template_1_workflow_is_outdated_and_upgrades() {
     assert_eq!(project.read_string(WORKFLOW), current);
 }
 
+/// The workflow calls commands of the release that writes it.
+#[test]
+fn a_version_older_than_the_workflow_needs_is_refused() {
+    let project = initialized();
+    for operation in ["install", "upgrade"] {
+        if operation == "upgrade" {
+            install(&project);
+            write_template_1(&project, "0.8.0");
+        }
+        let before = project.tree_snapshot();
+        let (code, value) = project.json(&[
+            "integrations",
+            "github",
+            operation,
+            "--version",
+            "0.9.0",
+            "--apply",
+        ]);
+        assert_eq!(code, 2, "{value:?}");
+        assert_eq!(diagnostic_codes(&value), ["version_unsupported"]);
+        assert_eq!(project.tree_snapshot(), before);
+    }
+}
+
 /// The hub tells an edited workflow from a broken one, and names the version
 /// that CI installs when it is not this executable's own.
 #[test]
@@ -220,15 +354,8 @@ fn onboard_names_the_ci_version_and_keeps_a_customized_workflow() {
         assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
         stdout(&output)
     };
-    let (code, value) = project.json(&[
-        "integrations",
-        "github",
-        "install",
-        "--version",
-        "0.7.0",
-        "--apply",
-    ]);
-    assert_eq!(code, 0, "{value:?}");
+    install(&project);
+    write_template_1(&project, "0.7.0");
     let own = env!("CARGO_PKG_VERSION");
     let gap = format!("CI runs 0.7.0, this is {own}");
     let text = hub(&project);

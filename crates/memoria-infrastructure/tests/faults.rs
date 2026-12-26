@@ -104,6 +104,15 @@ impl GitRepository for MutatingGit<'_> {
     fn worktree_dirty(&self) -> Result<bool, AdapterError> {
         self.inner.worktree_dirty()
     }
+    fn resolve_commit(&self, reference: &str) -> Result<Option<String>, AdapterError> {
+        self.inner.resolve_commit(reference)
+    }
+    fn merge_base(&self, commit: &str) -> Result<Option<String>, AdapterError> {
+        self.inner.merge_base(commit)
+    }
+    fn paths_changed_since(&self, commit: &str) -> Result<Vec<Vec<u8>>, AdapterError> {
+        self.inner.paths_changed_since(commit)
+    }
     fn read_blob(&self, commit: &str, path: &str) -> Result<Option<Vec<u8>>, AdapterError> {
         self.inner.read_blob(commit, path)
     }

@@ -560,14 +560,62 @@ impl GitRepository for GitCli {
     }
 
     fn head_commit(&self) -> Result<Option<String>, AdapterError> {
-        let output = self.run(&["rev-parse", "--verify", "--quiet", "HEAD^{commit}"])?;
-        if output.status.success() {
-            Ok(Some(
+        self.resolve_commit("HEAD")
+    }
+
+    fn resolve_commit(&self, reference: &str) -> Result<Option<String>, AdapterError> {
+        let commit = format!("{reference}^{{commit}}");
+        // A reference that starts with a dash is a name, never an option.
+        let output = self.run(&[
+            "rev-parse",
+            "--verify",
+            "--quiet",
+            "--end-of-options",
+            &commit,
+        ])?;
+        Ok(output
+            .status
+            .success()
+            .then(|| String::from_utf8_lossy(&output.stdout).trim().to_string()))
+    }
+
+    fn merge_base(&self, commit: &str) -> Result<Option<String>, AdapterError> {
+        let args = ["merge-base", "HEAD", commit];
+        let output = self.run(&args)?;
+        match output.status.code() {
+            Some(0) => Ok(Some(
                 String::from_utf8_lossy(&output.stdout).trim().to_string(),
-            ))
-        } else {
-            Ok(None)
+            )),
+            Some(1) => Ok(None),
+            _ => Err(failure(&args, &output)),
         }
+    }
+
+    fn paths_changed_since(&self, commit: &str) -> Result<Vec<Vec<u8>>, AdapterError> {
+        // `git diff` compares content, so it can run a filter that
+        // `info/attributes` declares. `diff-index` then answers from file
+        // metadata, which names every changed path and sometimes one more.
+        if self.info_attributes_declare_filters() {
+            return self.list_files(&[
+                "diff-index",
+                "--name-only",
+                "--no-renames",
+                "-z",
+                commit,
+                "--",
+            ]);
+        }
+        self.list_files(&[
+            "diff",
+            "--name-only",
+            "--no-renames",
+            "--no-relative",
+            "--no-ext-diff",
+            "--no-textconv",
+            "-z",
+            commit,
+            "--",
+        ])
     }
 
     fn worktree_dirty(&self) -> Result<bool, AdapterError> {

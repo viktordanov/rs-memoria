@@ -71,6 +71,14 @@ pub trait GitRepository {
     fn sparse_checkout_enabled(&self) -> Result<bool, AdapterError>;
     fn head_commit(&self) -> Result<Option<String>, AdapterError>;
     fn worktree_dirty(&self) -> Result<bool, AdapterError>;
+    /// The commit that `reference` names, such as a branch, or `None`.
+    fn resolve_commit(&self, reference: &str) -> Result<Option<String>, AdapterError>;
+    /// The last commit that HEAD shares with `commit`, or `None` when this
+    /// clone has none.
+    fn merge_base(&self, commit: &str) -> Result<Option<String>, AdapterError>;
+    /// Tracked paths that differ between `commit` and the worktree, as raw
+    /// bytes. A rename gives both of its paths.
+    fn paths_changed_since(&self, commit: &str) -> Result<Vec<Vec<u8>>, AdapterError>;
     /// Bytes of `path` at `commit`, or `None` when unavailable.
     fn read_blob(&self, commit: &str, path: &str) -> Result<Option<Vec<u8>>, AdapterError>;
     /// Bounded raw historical read. No filters, replacement objects, or network fetches.
@@ -397,6 +405,8 @@ impl StateFailure {
 pub trait StateStore {
     /// Load state; `None` when the file does not exist.
     fn load(&self) -> Result<Option<LoadedState>, StateFailure>;
+    /// Decode a state from its bytes, for example from an older commit.
+    fn decode(&self, bytes: &[u8]) -> Result<ReviewState, StateFailure>;
     /// Encode state canonically without writing it.
     fn encode(&self, state: &ReviewState) -> Result<Vec<u8>, StateFailure>;
     /// Write state atomically when the stored bytes equal `expected`

@@ -133,6 +133,11 @@ class ConsumerWorkflowCheckerTests(unittest.TestCase):
     def test_rejects_a_missing_check_step(self) -> None:
         self.assertIn("memoria check", self.refuse(GOOD_WORKFLOW.replace("      - run: memoria check\n", "")))
 
+    def test_a_comparison_needs_the_history(self) -> None:
+        text = GOOD_WORKFLOW.replace("memoria check\n", "memoria check --base HEAD^1\n")
+        self.assertIn("fetch-depth", self.refuse(text))
+        check(text.replace("persist-credentials: false\n", "persist-credentials: false\n          fetch-depth: 0\n"))
+
     def test_rejects_carriage_returns(self) -> None:
         self.assertIn("carriage return", self.refuse(GOOD_WORKFLOW.replace("\n", "\r\n")))
 

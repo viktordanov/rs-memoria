@@ -2,7 +2,7 @@
 
 **Takeaway:** Memoria writes one small workflow file for your repository. That workflow calls the `setup-memoria` Action, which downloads a verified prebuilt executable on an Ubuntu runner. Nothing here compiles Memoria from source, and nothing here reviews your documentation.
 
-Configuration version 3 needs Memoria 0.7.0 or later, so the workflow must pin version 0.7.0 or later. `--version` refuses an older value.
+The workflow uses commands of the Memoria version that writes it, so it must pin that version or a later one. `--version` refuses an older value.
 
 CAUTION: A pinned version must be published before the generated job can install it. An install from an unreleased executable writes its own version into the workflow, and that reference cannot resolve until the maintainer publishes it. A release older than 0.7.0 cannot check a project on configuration version 3: it fails with `configuration_invalid`.
 
@@ -69,29 +69,54 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0
       - name: Set up Memoria
         id: memoria
         uses: viktordanov/rs-memoria@v0.9.2
         with:
           version: '0.9.2'
       - run: memoria --version
-      - run: memoria check
-        id: check
-      - name: Show what needs a review
-        if: failure() && steps.check.outcome == 'failure'
+      - name: Check the documentation
+        env:
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
         run: |
-          {
-            echo '### `memoria check` failed'
-            echo
-            echo 'Run `memoria review` locally, follow it, and commit `memoria.lock` with your change. CI never records a review.'
-            echo
-            memoria review 2>&1 | tr '\r' '\n' | sed 's/^/    /' || true
-          } >> "$GITHUB_STEP_SUMMARY"
+          # A pull request and a branch fail only for their own change.
+          # The default branch and a tag need every review.
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            set -- --base HEAD^1
+          elif [ "$GITHUB_REF_TYPE" = branch ] && [ "$GITHUB_REF_NAME" != "$DEFAULT_BRANCH" ]; then
+            set -- --base "origin/$DEFAULT_BRANCH"
+          fi
+          result="$RUNNER_TEMP/memoria-check.txt"
+          memoria check "$@" > "$result" 2>&1 && status=0 || status=$?
+          cat "$result"
+          if [ "$status" -ne 0 ]; then
+            {
+              echo '### `memoria check` failed'
+              echo
+              echo 'Run `memoria review` locally, follow it, and commit `memoria.lock` with your change. CI never records a review.'
+              echo
+              tr '\r' '\n' < "$result" | sed 's/^/    /'
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
+          exit "$status"
 ```
+
+The check depends on what started the job:
+
+| Event | Command | What fails |
+| --- | --- | --- |
+| A pull request | `memoria check --base HEAD^1` | Only documents that the pull request touched. The log lists the older pending ones. |
+| A push to another branch | `memoria check --base origin/<default branch>` | Only documents that the branch touched. |
+| A push to the default branch, or a tag | `memoria check` | Every pending document. |
+
+A contributor is therefore not asked for a review that somebody else left open, and the default branch stays red until that review is done. GitHub checks a pull request out as a merge commit, so `HEAD^1` is the branch that receives it. The [command reference](cli.md#memoria-check---base-commit) has the exact rule.
+
+The checkout fetches the whole history, because a branch needs the commit where it started. In a repository with a very large history this can take most of the time of the job.
 
 The job asks for read permission only. It does not use `pull_request_target`, it needs no secret, and it never acknowledges a review. A pending `memoria check` means that a person must review the documentation locally.
 
-When the check fails, the last step writes the output of `memoria review` to the summary page of the job. A contributor then sees which documents are pending and which command comes next, without the log. A structural error, such as an unclosed marker, appears there too.
+When the check fails, the step writes the same output to the summary page of the job. A contributor then sees which documents are pending and which command comes next, without the log. A structural error, such as an unclosed marker, appears there too.
 
 To show the result of the last run in your README, add this badge with your own `OWNER/REPO`. It links to the runs, so a reader can check the claim:
 
@@ -113,7 +138,7 @@ Memoria records what it wrote in `.github/memoria-workflows/<filename>.json`. Bo
 - The Action reference and the runner label.
 - The expected workflow bytes.
 
-The template version is 2 since the job summary was added. A workflow with template 1 keeps working and its state is `outdated`, so `memoria integrations github upgrade --apply` adds the summary. After that, use the same or a later Memoria for this command: an older one cannot rebuild template 2, so it reports `conflict` and changes nothing.
+The template version is 2 since the job compares a pull request with its target and writes a summary. A workflow with template 1 keeps working: it runs the full check on every event, and its state is `outdated`. To replace it, run `memoria integrations github upgrade --apply`. After that, use the same or a later Memoria for this command: an older one cannot rebuild template 2, so it reports `conflict` and changes nothing.
 
 Memoria owns a workflow only when a valid record names it. Memoria never adopts a file without that record, even when the bytes match the current template exactly.
 
@@ -142,7 +167,7 @@ memoria integrations github install --version 0.9.2 --action-ref v0.9.2 --runner
 
 | Option | Default | Accepted values |
 | --- | --- | --- |
-| `--version` | The running Memoria version | An exact stable version, 0.7.0 or later, with an optional leading `v` |
+| `--version` | The running Memoria version | An exact stable version, not older than the running one, with an optional leading `v` |
 | `--action-ref` | `v<version>` | A full 40-character commit SHA, or an exact `vX.Y.Z` tag |
 | `--runner` | `ubuntu-24.04` | `ubuntu-24.04`, `ubuntu-latest`, `ubuntu-24.04-arm` |
 

@@ -1172,10 +1172,14 @@ pub fn invalidate(report: &InvalidateReport) -> String {
 }
 
 pub fn check(report: &CheckReport) -> String {
-    let mut out = format!(
-        "OK: {} document(s) current, imports rendered, no coverage or structure errors.\n",
-        report.documents
-    );
+    let older = older_reviews(&report.to_detail());
+    let mut out = match &older {
+        None => format!(
+            "OK: {} document(s) current, imports rendered, no coverage or structure errors.\n",
+            report.documents
+        ),
+        Some(older) => format!("OK: your change leaves nothing to review.\n{older}"),
+    };
     if report.lock_committed == Some(false) {
         let _ = writeln!(
             out,
@@ -1183,6 +1187,57 @@ pub fn check(report: &CheckReport) -> String {
         );
     }
     out
+}
+
+/// One line for each pending document: why, and what it waits for.
+fn pending_lines(out: &mut String, pending: &[Detail]) {
+    for document in pending {
+        let _ = write!(
+            out,
+            "  {} · {}",
+            text_of(document, "document"),
+            plan_causes(document)
+        );
+        let waiting = texts_of(document, "waiting_on");
+        match waiting.as_slice() {
+            [] => {}
+            [one] => {
+                let _ = write!(out, " · waiting on {one}");
+            }
+            many => {
+                let _ = write!(out, " · waiting on {} documents", many.len());
+            }
+        }
+        out.push('\n');
+    }
+}
+
+/// What `check --base` found but does not count, or `None` without any.
+fn older_reviews(data: &Detail) -> Option<String> {
+    let pending = match data.get("older_pending") {
+        Some(Detail::List(pending)) => pending.as_slice(),
+        _ => &[],
+    };
+    let imports = texts_of(data, "older_outdated_imports");
+    let mut out = String::new();
+    if !pending.is_empty() {
+        let _ = writeln!(
+            out,
+            "Older, not from your change: {}",
+            match pending.len() {
+                1 => "1 document needs review".to_string(),
+                many => format!("{many} documents need review"),
+            }
+        );
+        pending_lines(&mut out, pending);
+    }
+    if !imports.is_empty() {
+        let _ = writeln!(out, "Older, not from your change: outdated imports");
+        for import in imports {
+            let _ = writeln!(out, "  {import}");
+        }
+    }
+    (!out.is_empty()).then_some(out)
 }
 
 /// The failing `check`: one line for each document, then the next command.
@@ -1214,29 +1269,20 @@ pub fn check_failed(data: &Detail) -> Option<String> {
     .flatten()
     .collect();
     let mut out = format!("FAILED: {}\n", reasons.join(", "));
-    for document in pending {
-        let _ = write!(
-            out,
-            "  {} · {}",
-            text_of(document, "document"),
-            plan_causes(document)
-        );
-        let waiting = texts_of(document, "waiting_on");
-        match waiting.as_slice() {
-            [] => {}
-            [one] => {
-                let _ = write!(out, " · waiting on {one}");
-            }
-            many => {
-                let _ = write!(out, " · waiting on {} documents", many.len());
-            }
-        }
-        out.push('\n');
+    pending_lines(&mut out, pending);
+    if let Some(older) = older_reviews(data) {
+        out.push_str(&older);
     }
     if !pending.is_empty() && structural == 0 {
+        let with_base = data.get("base").is_some_and(|base| *base != Detail::Null);
         let _ = writeln!(
             out,
-            "Review what your change affected before you push or hand over. Leave documents that were already pending before it, and say so."
+            "{}",
+            if with_base {
+                "Review these before you push or hand over."
+            } else {
+                "Review what your change affected before you push or hand over. To see only those documents, name the branch you started from: memoria check --base main"
+            }
         );
     }
     if structural > 0 {

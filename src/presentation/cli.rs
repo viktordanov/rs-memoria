@@ -143,7 +143,11 @@ pub enum Command {
         reason: String,
     },
     /// Run read-only validation for CI.
-    Check,
+    Check {
+        /// Fail only for documents that your change touched, and list the older ones. The change starts at the last commit that HEAD shares with this branch or commit.
+        #[arg(long, value_name = "COMMIT")]
+        base: Option<String>,
+    },
     /// Show document scopes, handoffs, imports, navigation, and status.
     Graph,
     /// Install or remove the managed Memoria skill for an agent.
@@ -423,7 +427,7 @@ impl Command {
             Command::Render { .. } => "render",
             Command::Ack(_) => "ack",
             Command::Invalidate { .. } => "invalidate",
-            Command::Check => "check",
+            Command::Check { .. } => "check",
             Command::Graph => "graph",
             Command::Guidance { .. } => "guidance",
             Command::State {

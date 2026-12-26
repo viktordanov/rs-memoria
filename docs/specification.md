@@ -788,7 +788,7 @@ The exact names are proposed. These capabilities are required across the planned
 | `memoria review` | Show the ordered review plan. A document path states one document's review requirements. `--full` exports the complete content. `--save DIR` writes the artifact outside the worktree. |
 | `memoria render` | Refresh declared import blocks only. |
 | `memoria ack` | Record a selected document's review result against its snapshot. |
-| `memoria check` | Run read-only validation for CI. |
+| `memoria check` | Run read-only validation for CI. `--base COMMIT` fails only for documents that the change since that commit touched, and lists the older pending ones. |
 | `memoria graph` | Show document scopes, handoffs, imports, and current status. |
 | `memoria invalidate` | Mark one document, a subtree, or the whole project for semantic review with a reason. |
 | `memoria agent install` | Install the managed skill for supported agents. |

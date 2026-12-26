@@ -405,26 +405,12 @@ A failure to deliver this output does not change the exit status, because Git re
 | `memoria guidance [<DOCUMENT>]` | It shows the documentation guidance that applies to a document. |
 | `memoria lint` | It examines configuration, coverage, markers, exports, imports, cycles, and navigation. |
 | `memoria review` | It shows pending documents in dependency order and the next action. |
-| `memoria check` | It requires valid structure, current reviews, and current import copies. |
+| `memoria check [--base <COMMIT>]` | It requires valid structure, current reviews, and current import copies. With `--base`, only for what your change touched. |
 | `memoria graph` | It shows documents, handoffs, overlaps, and import and navigation edges with review state. |
 | `memoria state inspect [--file <path>]` | It decodes committed state and shows its framing. |
 
 Every command in this table is read-only.
 None of them creates a lock, a temporary file, or a directory.
-
-A failing `check` prints one line for each pending document with what changed, then the next command:
-
-```text
-FAILED: 2 documents need review
-  billing/README.md · input changed: billing/tax.rs
-  README.md · input changed: billing/README.md · waiting on billing/README.md
-Review what your change affected before you push or hand over. Leave documents that were already pending before it, and say so.
-Next: memoria review billing/README.md
-```
-
-Structure errors and outdated imports keep their own diagnostics above that list.
-JSON holds the causes in `data.pending` and the same step in `data.next_action`, which is `null` while a structural error stops every review.
-`data.lock_committed` is `false` when `memoria.lock` differs from HEAD, and `null` without a commit to compare. A passing human check says it too, because CI reads only the committed lock.
 
 `status` also shows active invalidations, uncovered files, disconnected documents, and repository boundaries.
 Its `data` holds `documents`, `readmes`, `opted_in_documents`, `handoffs`, and `overlapping_sources`, and each document entry holds `document_kind`, `scope_files`, and `handoffs`.
@@ -450,6 +436,53 @@ Such a file can change without making the document that explains it pending, so 
 A name counts when it is in a code span with a `/` or in a link, and the file exists; an ignore pattern that names a folder or a file never causes the hint, wherever it stands in the list. An imported text counts for its provider only.
 `check` treats outdated imports as errors and fails for pending reviews.
 A changed-guidance count is a hint in `check`, and it never fails the command.
+
+### `memoria check [--base <COMMIT>]`
+
+A failing `check` prints one line for each pending document with what changed, then the next command:
+
+```text
+FAILED: 2 documents need review
+  billing/README.md · input changed: billing/tax.rs
+  README.md · input changed: billing/README.md · waiting on billing/README.md
+Review what your change affected before you push or hand over. To see only those documents, name the branch you started from: memoria check --base main
+Next: memoria review billing/README.md
+```
+
+Structure errors and outdated imports keep their own diagnostics above that list.
+JSON holds the causes in `data.pending` and the same step in `data.next_action`, which is `null` while a structural error stops every review.
+
+With `--base <COMMIT>`, `check` fails only for documents that your change touched, and lists the older pending ones without failing for them:
+
+```text
+FAILED: 1 document needs review
+  billing/README.md · input changed: billing/tax.rs
+Older, not from your change: 1 document needs review
+  search/README.md · input changed: search/index.rs
+Review these before you push or hand over.
+Next: memoria review billing/README.md
+```
+
+`<COMMIT>` is a branch, a tag, or a commit, such as `main`.
+Your change starts at the last commit that HEAD shares with it, and includes files that you did not commit yet.
+For work directly on `main`, use `--base origin/main`.
+
+A pending document belongs to your change when the change did one of these things:
+
+- It edited the document, one of its sources, or a text that the document imports.
+- It added, removed, or moved a source, or changed a rule or a document that decides which files the document covers.
+- It changed the review record of the document, or requested a review.
+
+When Memoria cannot tell, for example because the older commit has no readable `memoria.lock`, the document belongs to your change.
+Outdated imports follow the same rule. Structure errors always fail.
+If one of your documents waits for an older one, `Next` names the older one, because its review must come first.
+JSON adds `data.base` with `reference` and `commit`, `data.older_pending`, and `data.older_outdated_imports`.
+`data.pending` and the `review_pending` diagnostics then hold only what fails the check.
+
+A name that Git does not know gives `base_not_found`, and a commit without shared history gives `base_unrelated`. Both exit with status 2.
+A shallow clone causes the second one, so give the checkout enough history.
+
+`data.lock_committed` is `false` when `memoria.lock` differs from HEAD, and `null` without a commit to compare. A passing human check says it too, because CI reads only the committed lock.
 
 ### `memoria status --summary`
 
@@ -1517,7 +1550,7 @@ Memoria records what it wrote in `.github/memoria-workflows/<filename>.json`. Bo
 | `unmanaged` | Preserves and fails | Preserves and fails | Preserves and fails |
 | `conflict` | Preserves and fails | Preserves and fails | Preserves and fails |
 
-`--version` accepts an exact stable version, 0.7.0 or later, with an optional leading `v`: configuration version 3 needs Memoria 0.7.0. A recorded older pin stays readable, so `upgrade` can replace it. `--action-ref` accepts a full 40-character commit SHA or an exact `vX.Y.Z` tag. `--runner` accepts `ubuntu-24.04`, `ubuntu-latest`, and `ubuntu-24.04-arm`. An upgrade keeps the recorded runner and a recorded commit pin unless you change them explicitly, and it refuses a downgrade.
+`--version` accepts an exact stable version with an optional leading `v`. It refuses one that is older than the running Memoria, because the workflow uses the commands of this release. A recorded older pin stays readable, so `upgrade` can replace it. `--action-ref` accepts a full 40-character commit SHA or an exact `vX.Y.Z` tag. `--runner` accepts `ubuntu-24.04`, `ubuntu-latest`, and `ubuntu-24.04-arm`. An upgrade keeps the recorded runner and a recorded commit pin unless you change them explicitly, and it refuses a downgrade.
 
 The diagnostic codes are `github_not_installed`, `github_upgrade_required`, `github_prerequisites_missing`, `github_unmanaged`, `github_modified`, `github_ownership_conflict`, `github_destination_appeared`, `github_recovery_needed`, `github_recovery_pending`, `github_recovery_unavailable`, `github_busy`, `github_downgrade_refused`, `github_path_unsafe`, and `github_template_unsupported`. The preview also emits the warning `github_prerequisite_missing` and the hints `github_sibling_workflows` and `github_publication_unverified`.
 

@@ -8,7 +8,8 @@ Load this file for a request or an error about the skill or the GitHub workflow.
 - Use `memoria integrations skill ...` and `memoria integrations github ...`. The older `memoria agent ...` names keep the same behavior.
 - The skill package has five files: `SKILL.md`, `review-details.md`, `saved-exports.md`, `integrations.md`, and `section-guidance.md`. Memoria records a hash for each file.
 - `memoria integrations github install|upgrade|uninstall` previews the change and writes nothing without `--apply`.
-- The workflow installs Memoria 0.7.0 or later, because configuration version 3 needs 0.7.0.
+- The workflow installs the Memoria version that wrote it, or a later one. `--version` refuses an older one.
+- On a pull request, the workflow fails only for documents that the change touched. On the default branch, it needs every review.
 - The workflow never acknowledges a review. A failing `memoria check` in CI still needs a local review.
 
 ## Troubleshooting

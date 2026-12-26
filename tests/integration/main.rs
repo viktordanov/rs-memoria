@@ -9,6 +9,7 @@
 mod common;
 
 mod agent;
+mod check_base;
 mod configuration;
 mod cookbook_beside_code;
 mod cookbook_central_docs;

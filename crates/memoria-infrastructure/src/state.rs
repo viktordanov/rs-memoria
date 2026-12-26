@@ -343,11 +343,14 @@ impl StateStore for LockStateStore<'_> {
         }
         require_regular(&self.path)?;
         let bytes = read_bounded(&self.path)?;
-        let decoded = lock_codec::decode(&bytes).map_err(|e| lock_failure(e, &self.path))?;
-        Ok(Some(LoadedState {
-            bytes,
-            state: decoded.state,
-        }))
+        let state = self.decode(&bytes)?;
+        Ok(Some(LoadedState { bytes, state }))
+    }
+
+    fn decode(&self, bytes: &[u8]) -> Result<ReviewState, StateFailure> {
+        lock_codec::decode(bytes)
+            .map(|decoded| decoded.state)
+            .map_err(|e| lock_failure(e, &self.path))
     }
 
     fn encode(&self, state: &ReviewState) -> Result<Vec<u8>, StateFailure> {

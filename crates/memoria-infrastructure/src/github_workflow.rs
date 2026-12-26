@@ -47,8 +47,9 @@ pub const SCHEMA_VERSION: u64 = 1;
 
 /// The workflow template this release writes.
 ///
-/// Version 2 adds the job summary for a failed check. Version 1 stays
-/// readable, so an installed workflow is `outdated` and can be upgraded.
+/// Version 2 compares a pull request with its target branch and adds the job
+/// summary for a failed check. Version 1 stays readable, so an installed
+/// workflow is `outdated` and can be upgraded.
 pub const TEMPLATE_VERSION: u64 = 2;
 
 /// Bound on the recorded expected workflow bytes.
@@ -101,23 +102,40 @@ fn version_input(version: &str) -> String {
     format!("version: '{version}'")
 }
 
-/// What template 2 adds after the check step.
+/// The check step of template 2.
+///
+/// A pull request and a branch answer for their own change, so nobody has to
+/// review what was already pending. The default branch and a tag answer for
+/// every document. GitHub checks a pull request out as a merge commit, and
+/// its first parent is the branch that receives the change.
 ///
 /// A person who opens a red job sees the documents and the next command
-/// without the log. `memoria review` also prints a structural error, so
-/// its own failure must not hide the text. The output is an indented code
-/// block, because a review request can hold any text, also a code fence.
-const CHECK_SUMMARY: &str = r#"        id: check
-      - name: Show what needs a review
-        if: failure() && steps.check.outcome == 'failure'
+/// without the log. The output is an indented code block, because a review
+/// request can hold any text, also a code fence.
+const CHECK_STEP: &str = r#"      - name: Check the documentation
+        env:
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
         run: |
-          {
-            echo '### `memoria check` failed'
-            echo
-            echo 'Run `memoria review` locally, follow it, and commit `memoria.lock` with your change. CI never records a review.'
-            echo
-            memoria review 2>&1 | tr '\r' '\n' | sed 's/^/    /' || true
-          } >> "$GITHUB_STEP_SUMMARY"
+          # A pull request and a branch fail only for their own change.
+          # The default branch and a tag need every review.
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            set -- --base HEAD^1
+          elif [ "$GITHUB_REF_TYPE" = branch ] && [ "$GITHUB_REF_NAME" != "$DEFAULT_BRANCH" ]; then
+            set -- --base "origin/$DEFAULT_BRANCH"
+          fi
+          result="$RUNNER_TEMP/memoria-check.txt"
+          memoria check "$@" > "$result" 2>&1 && status=0 || status=$?
+          cat "$result"
+          if [ "$status" -ne 0 ]; then
+            {
+              echo '### `memoria check` failed'
+              echo
+              echo 'Run `memoria review` locally, follow it, and commit `memoria.lock` with your change. CI never records a review.'
+              echo
+              tr '\r' '\n' < "$result" | sed 's/^/    /'
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
+          exit "$status"
 "#;
 
 /// Render the consumer workflow for one set of recorded parameters.
@@ -125,9 +143,10 @@ const CHECK_SUMMARY: &str = r#"        id: check
 /// The result is deterministic UTF-8 with line feeds only. `None` for a
 /// template version that this release does not know.
 pub fn render(template: u64, runner: &str, action_ref: &str, version: &str) -> Option<String> {
-    let after_check = match template {
-        1 => "",
-        2 => CHECK_SUMMARY,
+    let (history, check) = match template {
+        1 => ("", "      - run: memoria check\n"),
+        // A branch needs the commit where it started.
+        2 => ("          fetch-depth: 0\n", CHECK_STEP),
         _ => return None,
     };
     let version = version_input(version);
@@ -147,14 +166,14 @@ pub fn render(template: u64, runner: &str, action_ref: &str, version: &str) -> O
          \x20     - uses: actions/checkout@{CHECKOUT_PIN} # {CHECKOUT_TAG}\n\
          \x20       with:\n\
          \x20         persist-credentials: false\n\
+         {history}\
          \x20     - name: Set up Memoria\n\
          \x20       id: memoria\n\
          \x20       uses: {ACTION_REPOSITORY}@{action_ref}\n\
          \x20       with:\n\
          \x20         {version}\n\
          \x20     - run: memoria --version\n\
-         \x20     - run: memoria check\n\
-         {after_check}"
+         {check}"
     ))
 }
 
@@ -583,6 +602,17 @@ impl<'a> FsWorkflowStore<'a> {
                 }
             })?,
         };
+        // The workflow calls commands of this release, so an older executable
+        // on the runner would refuse them.
+        if compare_versions(&version, &self.installer_version) == std::cmp::Ordering::Less {
+            return Err(WorkflowFailure::Usage {
+                code: "version_unsupported",
+                message: format!(
+                    "this Memoria writes a workflow that needs version {} or later, and {version} is older; to keep the older version in CI, leave the workflow as it is",
+                    self.installer_version
+                ),
+            });
+        }
         if let Some(record) = installed
             && request.operation == WorkflowOperation::Upgrade
             && compare_versions(&version, &record.binary_version) == std::cmp::Ordering::Less
@@ -1232,7 +1262,8 @@ mod tests {
         assert!(first.contains(&format!("actions/checkout@{CHECKOUT_PIN}")));
         assert!(first.contains("persist-credentials: false"));
         assert!(first.contains("runs-on: ubuntu-24.04"));
-        assert!(first.contains("- run: memoria check"));
+        assert!(first.contains("          fetch-depth: 0\n"));
+        assert!(first.contains("memoria check \"$@\""));
         assert!(!first.contains("pull_request_target"));
     }
 

@@ -602,8 +602,8 @@ fn run(cli: &Cli) -> Result<CommandOutput, AppError> {
             let (data, human) = (outcome.data.to_detail(), text::invalidate(&outcome.data));
             Ok(output(outcome, data, human))
         }
-        Command::Check => {
-            let outcome = usecases::check::run(&services)?;
+        Command::Check { base } => {
+            let outcome = usecases::check::run(&services, base.as_deref())?;
             let (data, human) = (outcome.data.to_detail(), text::check(&outcome.data));
             Ok(output(outcome, data, human))
         }
@@ -1272,7 +1272,7 @@ fn main() -> ExitCode {
         Err(mut error) => {
             // A failing `check` prints its own short list with the next step,
             // so the same documents are not repeated as separate errors.
-            let failed_check = (matches!(cli.command, Command::Check)
+            let failed_check = (matches!(cli.command, Command::Check { .. })
                 && cli.format == Format::Human)
                 .then(|| text::check_failed(&error.data))
                 .flatten();

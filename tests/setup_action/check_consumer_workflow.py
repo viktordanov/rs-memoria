@@ -84,9 +84,14 @@ def check(text: str) -> dict:
     if "version" not in setup[0].get("with", {}):
         raise WorkflowProblem("the setup step must pin an explicit version input")
     runs = [str(step.get("run", "")).strip() for step in steps if "run" in step]
-    for required in ("memoria --version", "memoria check"):
-        if required not in runs:
-            raise WorkflowProblem(f"the job must invoke `{required}`")
+    if "memoria --version" not in runs:
+        raise WorkflowProblem("the job must invoke `memoria --version`")
+    lines = [line.strip() for run in runs for line in run.splitlines()]
+    if not any(line.startswith("memoria check") for line in lines):
+        raise WorkflowProblem("the job must invoke `memoria check`")
+    # A pull request compares with the commit where it started.
+    if any("--base" in line for line in lines) and checkout[0]["with"].get("fetch-depth") != 0:
+        raise WorkflowProblem("a check with --base needs a checkout with fetch-depth: 0")
     for action in uses:
         if action and "@" not in action:
             raise WorkflowProblem(f"the step `uses: {action}` has no ref")

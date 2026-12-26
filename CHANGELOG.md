@@ -29,6 +29,12 @@ Update the executable in CI before you use this version locally. It calls a docu
 
 - An edit to `.gitignore`, `memoria.toml`, or a sidecar makes a document pending only when it adds or removes one of the document's sources. Before, one new ignore line made every document below it pending, although no reviewed file had changed.
 
+### A pull request answers for its own change
+
+- `memoria check --base <COMMIT>` fails only for documents that your change touched, and lists the older pending ones. The change starts at the last commit that HEAD shares with `<COMMIT>`, such as `main`. Every doubt counts as touched, and [the exact rule](docs/cli.md#memoria-check---base-commit) is in the command reference. Without `--base` nothing changes.
+- The GitHub workflow uses it for pull requests and for pushes to other branches. The default branch and tags keep the full check, so an open review stays visible there. To get this, run `memoria integrations github upgrade --apply`. The new workflow fetches the whole history.
+- `memoria integrations github install` and `upgrade` refuse a `--version` that is older than the running Memoria, because the workflow uses the commands of this release.
+
 ### Removed: the Stop hook
 
 - `memoria agent hook` and `memoria integrations hook` are gone. The hook printed the number of pending documents at the end of an agent turn, and in the sessions that were studied no agent acted on it. The review procedure in the skill stays.
@@ -68,7 +74,7 @@ Update the executable in CI before you use this version locally. It calls a docu
 
 - `memoria init` lists the documents that a setup would track, with the number of files each one covers. It proposes exclusions for changelogs and rendered images as a comment, and prints two lines for `AGENTS.md`.
 - `memoria onboard` shows which Memoria version CI installs when it differs from yours, and calls an edited workflow `customized, kept` instead of `modified`.
-- When the GitHub check fails, the workflow writes the open reviews to the job summary. Run `memoria integrations github upgrade --apply` to add this step to an installed workflow. The old workflow keeps working.
+- When the GitHub check fails, the workflow writes the open reviews to the job summary. The upgrade above adds this too. The old workflow keeps working.
 - The install output and the [GitHub guide](docs/github-actions.md) say that the check blocks no merge until the repository requires it.
 
 ### Guides

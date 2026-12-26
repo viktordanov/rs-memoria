@@ -90,7 +90,7 @@ missing_import_hint = true
 | Refresh imports | `memoria render [<DOCUMENT>] [--dry-run]` |
 | Assess guidance | `memoria guidance --changed` |
 | Request a review | `memoria invalidate <all\|doc:DOCUMENT\|subtree:DIRECTORY> --reason "<TEXT>"` |
-| Validate | `memoria lint`, `memoria check` |
+| Validate | `memoria lint`, `memoria check`, `memoria check --base <BRANCH>` |
 | State | `memoria state inspect`, `memoria state diff <OLD_LOCK> <NEW_LOCK>` |
 | Saved full export | `memoria packet view <FILE> --section <guidance\|content\|history>`, `--file <PATH>` |
 | Setup | `memoria init`, `memoria init --apply`, `memoria integrations skill\|github ...` |
@@ -104,7 +104,7 @@ Find your situation, then follow the named stages or file.
 | Situation | What to do | Load |
 | --- | --- | --- |
 | Code changed and documents are pending | [Select](#select), [Inspect](#inspect), [Record](#record), then [Finish](#finish). | [review-details.md](review-details.md) for a focused review |
-| `memoria check` fails, locally or in CI | Its list names each document and what changed. Fix structure errors, then review what your change made pending. CI never acknowledges. | [integrations.md](integrations.md) for the workflow |
+| `memoria check` fails, locally or in CI | Its list names each document and what changed. Fix structure errors, then run `memoria check --base <BRANCH>` with the branch you started from, and review only what it fails for. CI never acknowledges. | [integrations.md](integrations.md) for the workflow |
 | One document must repeat another's summary | Put an export in the provider and an import in the consumer. Run `memoria render`. The consumer waits for the provider. | |
 | Point a review at part of a document | Add a section marker with `files`: paths, patterns, and `!` exclusions. It is advice: the whole-document pass stays. `memoria status --explain <DOCUMENT>` shows what each section matches. | |
 | Rules for one kind of section, such as the commands in `AGENTS.md` | Register a section guide and name it in each section marker. | [section-guidance.md](section-guidance.md) and the [agent instructions cookbook](https://github.com/viktordanov/rs-memoria/blob/v0.9.0/docs/cookbooks/agent-instructions/README.md) |
@@ -121,7 +121,7 @@ If a coordinator assigned you a document, skip this section and go to Inspect. T
 1. Run `memoria review`. It lists the pending documents in order and ends with the `Next:` command.
 2. If that command is `memoria render <DOCUMENT>`, run it, then go back to step 1.
 3. If no document is pending, go to Finish. Never acknowledge an empty plan.
-4. Otherwise, take the first ready document that your change made pending. A document that waits for a provider comes after that provider.
+4. Otherwise, run `memoria check --base <BRANCH>` with the branch you started from, such as `main`. For work directly on `main`, use `origin/main`. It fails only for documents that your change touched. Take the one that `Next:` names, and leave the ones under `Older`.
 
 In JSON, the plan is empty when `data.next_action` is null and `data.tasks` is empty. If only `data.next_action` is null, the remaining documents wait for pending providers. To check that no work is left, run `memoria check`.
 
@@ -150,11 +150,11 @@ A review saved for another reader uses `--packet <FILE>` instead of the token: s
 
 ## Finish
 
-1. Run `memoria check`.
-2. If it fails on a document that your change affected, go back to Select.
+1. Run `memoria check --base <BRANCH>` again.
+2. If it fails, go back to Select.
 3. If the plan reports a guidance change, follow [Guidance assessment](#guidance-assessment).
 4. Commit `memoria.lock` with the change it belongs to.
-5. Report the result in one line. Name any older pending documents that you left.
+5. Report the result in one line. Name the documents that the check lists under `Older`.
 
 ## Guidance assessment
 

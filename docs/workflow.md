@@ -328,7 +328,7 @@ The [merge driver](state.md#7-git-settings) combines the copies.
 Register it before you acknowledge on a branch, because without it Git reports a conflict on `memoria.lock` when both branches recorded reviews.
 
 1. In the worktree, edit the documentation and sources.
-2. [Review and acknowledge](#review-one-document) there. Commit `memoria.lock` with the change, so that `memoria check` passes on the branch.
+2. [Review and acknowledge](#review-one-document) there. Commit `memoria.lock` with the change, so that `memoria check --base main` passes on the branch.
 3. Merge or rebase the branch.
 4. Run `memoria review`, and review only the documents that it lists.
 
@@ -531,6 +531,16 @@ memoria check --format json
 ```
 
 The check fails for pending reviews, outdated imports, uncovered files, and invalid documentation structure.
+Use it on the default branch, where every review should be done.
+
+For a pull request, compare with the branch that receives it:
+
+```sh
+memoria check --base origin/main
+```
+
+This check fails only for documents that the change touched, and it lists the older pending ones. A person who changes one file is then not asked for reviews that somebody else left open. The older ones do not disappear, because the check on the default branch still fails for them. The [generated GitHub workflow](github-actions.md#3-the-generated-workflow) does both.
+
 It establishes matching inputs and valid structure.
 It does not establish whether the explanation is correct.
 
@@ -542,7 +552,7 @@ A manually installed executable `.git/hooks/pre-commit` can contain this script:
 
 ```sh
 #!/bin/sh
-exec memoria check
+exec memoria check --base main
 ```
 
 If the check fails, the hook rejects the commit.
