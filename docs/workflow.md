@@ -113,7 +113,17 @@ This command changes only the declared import bodies.
 It does not record a review result.
 Run `memoria explain` again to see whether the rendered document requires review.
 
-If the plan is empty, go to [finish the review cycle](#5-finish-the-review-cycle).
+The plan lists every pending document, also the ones that were pending before your change.
+To see only yours, compare with the branch that you started from:
+
+```sh
+memoria check --base main
+```
+
+It fails for the documents that your change touched, and it lists the others as older.
+Review yours. Leave the older ones, unless one of your documents waits for them.
+
+If no document is left for you, go to [finish the review cycle](#5-finish-the-review-cycle).
 Never acknowledge an empty plan.
 
 ### 2. Open the review
@@ -229,12 +239,14 @@ It changes no files, and it makes no LLM call.
 Navigation warnings and hints do not make it fail.
 Neither does `inputs_untracked`, but [resolve it](cli.md#selection-order) before you push: a clean checkout does not have those files, so the same check can fail in CI.
 
-1. Run `memoria review`.
-2. If another task remains, process it from [select the next action](#1-select-the-next-action).
-3. If the plan reports a guidance change, [assess it](#assess-a-guidance-change).
-4. After the plan is empty, run `memoria lint`.
-5. Run `memoria check`.
-6. Commit `memoria.lock` with the change it belongs to. CI reads only the committed file.
+1. Run `memoria check --base main`, with the branch that you started from.
+2. If it fails, go back to [select the next action](#1-select-the-next-action).
+3. If `memoria review` reports a guidance change, [assess it](#assess-a-guidance-change).
+4. Run `memoria lint`.
+5. Commit `memoria.lock` with the change it belongs to. CI reads only the committed file.
+6. If you leave older documents, name them when you hand over.
+
+On the default branch, `memoria check` without `--base` passes only when no document is pending.
 
 A successful check returns exit 0.
 A guidance change never makes the check fail.

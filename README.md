@@ -101,7 +101,7 @@ Memoria never edits your prose, except inside import blocks that you declare, an
 
 ### The review loop
 
-Code changes, and every document that covers the changed file goes pending. `memoria review` shows the diff and what the review must read. You or an agent fix the document, and `memoria ack` records the review against the exact bytes that were read. `memoria check` fails CI until nothing is pending. The [review workflow](docs/workflow.md) walks through one cycle.
+Code changes, and every document that covers the changed file goes pending. `memoria review` shows the diff and what the review must read. You or an agent fix the document, and `memoria ack` records the review against the exact bytes that were read. `memoria check` fails CI until those reviews are done. The [review workflow](docs/workflow.md) walks through one cycle.
 
 ### Three markers
 

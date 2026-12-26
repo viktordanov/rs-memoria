@@ -107,9 +107,10 @@ An invalidation requests a review with an explicit reason, even without a file c
 | `cookbook_readme_tree.rs`, `cookbook_beside_code.rs`, `cookbook_central_docs.rs`, `cookbook_project_model.rs` | One real run of each cookbook fixture, compared block by block with its page. The beside-code run also checks the root README's "CLI at a glance" output, where each review hunk is a `diff` block without the CLI's indent |
 | [usability.rs](integration/usability.rs) | Completions, reviewer identity, freshness explanations, state comparisons, and human guidance cues |
 | [state_format.rs](integration/state_format.rs) | Frozen lock vectors, corruption, limits, and inspection |
+| [check_base.rs](integration/check_base.rs) | `check --base`: what counts as part of a change, what counts as older, merge commits as GitHub checks them out, and refused references |
 | [agent.rs](integration/agent.rs) | Skill scopes, status, upgrade, backups, and removal |
 | [integrations.rs](integration/integrations.rs) | The umbrella grammar, equality with the older command names, and what remains of an old `Stop` hook |
-| [github_workflows.rs](integration/github_workflows.rs) | Workflow preview, apply, ownership, conflicts, and path safety |
+| [github_workflows.rs](integration/github_workflows.rs) | Workflow preview, apply, ownership, conflicts, and path safety. The check step also runs as a script for a pull request, a branch, the default branch, and a tag |
 | `repairs.rs` through `repairs15.rs` | Regression cases for recorded defects |
 
 The repair suites contain multiple cases and supporting controls.
@@ -124,8 +125,8 @@ The merge-driver cases acknowledge in two linked worktrees, then run a real `git
 Some cases rebuild an interrupted state instead of stopping a real process.
 They write the exact transaction record that each durable boundary leaves, then invoke the public command.
 Their edits change one identity at a time, so a refusal names one cause.
-The process cases are real: a stub Git records an identifier, and the test examines that process after the endpoint exits.
-One stub blocks under its own identifier, and another exits early and leaves a descendant holding its pipes.
+The process cases in `git_batching.rs` are real: a wrapper around Git starts a descendant, and the test examines that process after the command exits.
+One wrapper never answers, and another exits and leaves its descendant holding the output.
 
 ## Setup Action fixtures
 
@@ -148,6 +149,7 @@ They need Python 3 and PyYAML. PyYAML is a test-only dependency. `scripts/setup-
 ## Test boundaries
 
 The harness invokes the executable that Cargo supplies through `CARGO_BIN_EXE_memoria`.
+The suite passes on Linux and on macOS. Two cases differ there: macOS has no full device, so a pipe without a reader refuses the output, and its file system refuses a name that is not UTF-8.
 Each fixture runs with an isolated home and XDG configuration directory.
 Every Git invocation also runs with empty system and global configuration files.
 The harness clears inherited Git parameters, so a host signing rule cannot change a seed commit.

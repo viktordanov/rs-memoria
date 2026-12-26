@@ -30,6 +30,7 @@ Its writers compare expected content before replacement.
 `GitCli` lists tracked files and untracked files that Git does not ignore.
 It can also list the untracked ones alone, for the warning about inputs that a clean checkout does not have.
 It also supplies Git context and worktree-private paths.
+For `check --base`, it finds the last commit that HEAD shares with another one and lists the tracked paths that differ between that commit and the worktree.
 It resolves the metadata directory with `--absolute-git-dir` and composes private paths itself.
 A linked worktree therefore gets its own metadata directory, and a symlinked one keeps its real location.
 Its commands disable filesystem monitors, external diff programs, pagers, and lazy object retrieval.
@@ -49,7 +50,7 @@ The opener refuses a symlink, a special file, and a substituted parent directory
 The application uses these facts to enforce selection and repository boundaries.
 The adapters do not determine which document needs review.
 
-Source evidence: [git.rs:17](src/git.rs#L17), [repository_ignore.rs](src/repository_ignore.rs#L31), and [fs.rs:110](src/fs.rs#L110).
+Source evidence: [git.rs:13](src/git.rs#L13), [repository_ignore.rs](src/repository_ignore.rs#L31), and [fs.rs:110](src/fs.rs#L110).
 
 ## Bounded local history
 
@@ -115,7 +116,7 @@ So reviewers who acknowledge at the same moment take turns instead of failing.
 The executable sets the budget from `MEMORIA_LOCK_WAIT_MS`, 10 seconds by default.
 Without a budget, the coordinator reports a busy lock at once.
 
-Source evidence: [state.rs:328](src/state.rs#L328), [fs.rs:202](src/fs.rs#L202), [fs.rs:337](src/fs.rs#L337), and [fs.rs:624](src/fs.rs#L624).
+Source evidence: [state.rs:338](src/state.rs#L338), [fs.rs:202](src/fs.rs#L202), [fs.rs:337](src/fs.rs#L337), and [fs.rs:624](src/fs.rs#L624).
 
 ## Formats and artifact limits
 
@@ -220,6 +221,7 @@ Source evidence: [skill.rs](src/skill.rs#L618).
 `FsWorkflowStore` renders one deterministic workflow template and records what it wrote.
 It can still render every earlier template version, because a record proves ownership only when its parameters reproduce its bytes.
 A workflow from an earlier template is therefore outdated, not foreign.
+The current template calls commands of this release, so the adapter refuses to write a workflow that installs an older Memoria.
 The record holds the template version, the exact workflow path, the versions, the Action reference, the runner label, and the expected bytes.
 The adapter reads no YAML: it rebuilds the expected bytes from the recorded parameters and compares them exactly.
 A file without a valid record is unmanaged, even when its bytes match the current template.

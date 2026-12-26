@@ -190,6 +190,11 @@ It also compares the files that a document names with the files that some docume
 The `check` command also requires current reviews and current imported text.
 Neither command records an acknowledgement.
 
+With a base commit, `check` fails only for the documents that the change since then touched, and lists the older pending ones.
+`since.rs` decides which is which. It compares what a review binds with the base commit: the document, its sources, the export texts it imports, its review record, and its review requests.
+A selection rule or an inner document can move an unchanged file into a scope or out of it, so it compares those rules too.
+Every doubt counts as touched. A mistake can therefore ask for one review too many, but it never hides a review that the change needs.
+
 The read-only commands include `status`, `guidance`, `state_inspect`, `state_diff`, `explain`, `plan`, `lint`, `check`, `graph`, and `onboard`.
 An `init` preview is read-only too; only `init --apply` writes.
 
@@ -232,7 +237,7 @@ An apply returns the failure before the store opens a lock, settles a transactio
 A pending review is permitted, because review follows the workflow change.
 Status and uninstall read none of those facts, so they work in an uninitialized project.
 
-Source evidence: [render.rs](src/usecases/render.rs), [invalidate.rs](src/usecases/invalidate.rs), and [check.rs](src/usecases/check.rs).
+Source evidence: [render.rs](src/usecases/render.rs), [invalidate.rs](src/usecases/invalidate.rs), [check.rs](src/usecases/check.rs), and [since.rs](src/usecases/since.rs).
 
 ## File map
 

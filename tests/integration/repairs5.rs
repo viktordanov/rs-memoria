@@ -65,6 +65,7 @@ fn inspection_never_executes_configured_clean_filters() {
             vec!["review"],
             vec!["review", "src/execution/README.md"],
             vec!["check"],
+            vec!["check", "--base", "HEAD"],
             vec!["graph"],
             vec!["render", "--dry-run"],
         ] {
@@ -74,7 +75,7 @@ fn inspection_never_executes_configured_clean_filters() {
             let output = project.run(&json_args);
             assert!(
                 output.status.code() == Some(0)
-                    || (args == ["check"] && output.status.code() == Some(1)),
+                    || (args[0] == "check" && output.status.code() == Some(1)),
                 "{attributes} {args:?}: {}",
                 stdout(&output)
             );
