@@ -55,7 +55,7 @@ How it works
         "Go deeper
   memoria onboard review     review a pending document, step by step
   memoria onboard agent      let an agent keep your docs current
-  memoria onboard ci         block merges while docs are pending
+  memoria onboard ci         check docs in CI and block merges
 
 Concepts  {}
 ",
@@ -274,17 +274,22 @@ Guide  {}
             docs("agents.md")
         ),
         OnboardTopic::Ci => format!(
-            "Block merges while docs are pending
+            "Check the docs in CI, and block merges while they are pending
 
   1. memoria integrations github install            preview the workflow; writes nothing
   2. memoria integrations github install --apply    write .github/workflows/memoria.yml
   3. Commit it with memoria.toml and memoria.lock.
+  4. In the repository settings on GitHub, make `memoria` a required status
+     check. Until then the job reports, and nobody is blocked.
 
 The job installs a checksum-verified Memoria {VERSION} (x64 or ARM64) and runs
 `memoria check`. It needs no secrets and only read access.
 
 A failing check means someone must review locally and commit memoria.lock.
 CI never acknowledges anything.
+
+A badge for your README, with your own OWNER/REPO
+  [![Docs](https://github.com/OWNER/REPO/actions/workflows/memoria.yml/badge.svg)](https://github.com/OWNER/REPO/actions/workflows/memoria.yml)
 
 After upgrading Memoria   memoria integrations github upgrade --apply
 Guide  {}

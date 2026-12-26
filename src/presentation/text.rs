@@ -4,6 +4,7 @@ use std::fmt::Write as _;
 
 use memoria_application::error::Detail;
 use memoria_application::packet::{ContentEncoding, FocusedReviewPacket};
+use memoria_application::ports::WorkflowOperation;
 use memoria_application::usecases::ack::{AckReport, CoverReport};
 use memoria_application::usecases::agent::AgentReport;
 use memoria_application::usecases::check::CheckReport;
@@ -1460,6 +1461,12 @@ pub fn github_workflow(
     }
     if let Some(command) = &report.apply_command {
         let _ = writeln!(out, "\nRun `{command}` to perform this change.");
+    }
+    if report.operation == WorkflowOperation::Install && !plan.writes.is_empty() {
+        let _ = writeln!(
+            out,
+            "\nThe job reports pending documents. It blocks a merge only when the repository settings on GitHub make `memoria` a required status check."
+        );
     }
     out
 }

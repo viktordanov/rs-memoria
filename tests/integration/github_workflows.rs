@@ -69,6 +69,36 @@ fn a_preview_writes_nothing_and_names_its_apply_command() {
     assert!(!project.root.join(".git/memoria/github").exists());
 }
 
+/// A red job stops nobody until GitHub requires it. Both places where a
+/// person installs the check say so.
+#[test]
+fn the_install_output_says_when_the_check_blocks_a_merge() {
+    let project = initialized();
+    let sentence = "It blocks a merge only when the repository settings on GitHub make `memoria` a required status check.";
+    for arguments in [
+        vec!["integrations", "github", "install"],
+        vec!["integrations", "github", "install", "--apply"],
+    ] {
+        let text = stdout(&project.run(&arguments));
+        assert!(text.contains(sentence), "{arguments:?}: {text}");
+    }
+    // Nothing changes, so there is nothing to explain.
+    let text = stdout(&project.run(&["integrations", "github", "install"]));
+    assert!(!text.contains(sentence), "{text}");
+    // The status check has the name of the job.
+    assert!(
+        project
+            .read_string(WORKFLOW)
+            .contains("jobs:\n  memoria:\n    runs-on:")
+    );
+    let topic = stdout(&project.run(&["onboard", "ci"]));
+    assert!(topic.contains("required status"), "{topic}");
+    assert!(
+        topic.contains("/actions/workflows/memoria.yml/badge.svg)"),
+        "{topic}"
+    );
+}
+
 /// The shell block of the summary step, as the runner would execute it.
 fn summary_script(workflow: &str) -> String {
     let (_, step) = workflow

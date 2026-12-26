@@ -41,6 +41,8 @@ Steps 1 to 3 are prerequisites, not advice. Install and upgrade refuse to write 
 
 The fifth command writes two files: the workflow and its ownership record. Examine that difference, review the documentation that the new files affect, then commit the workflow, the record, the configuration, and the reviewed lock.
 
+**The check blocks a merge only when you make it a required check.** Memoria writes the workflow, but only the repository settings on GitHub decide what a merge needs. Until you require the status check `memoria`, the name of the job, a red result reports pending documents and stops nobody. To require it, add a branch ruleset or a branch protection rule for your default branch, turn on "Require status checks to pass", and select `memoria`. GitHub offers the name after the job has run once.
+
 Install, upgrade, and uninstall show a preview and write nothing without `--apply`. The option `--dry-run` selects the same preview explicitly. `--apply` and `--dry-run` together are an argument error.
 
 An apply recomputes its plan from the bytes on disk at that moment. An earlier preview never permits an overwrite of a later edit.
@@ -92,6 +94,14 @@ jobs:
 The job asks for read permission only. It does not use `pull_request_target`, it needs no secret, and it never acknowledges a review. A pending `memoria check` means that a person must review the documentation locally.
 
 When the check fails, the last step writes the output of `memoria review` to the summary page of the job. A contributor then sees which documents are pending and which command comes next, without the log. A structural error, such as an unclosed marker, appears there too.
+
+To show the result of the last run in your README, add this badge with your own `OWNER/REPO`. It links to the runs, so a reader can check the claim:
+
+```md
+[![Docs](https://github.com/OWNER/REPO/actions/workflows/memoria.yml/badge.svg)](https://github.com/OWNER/REPO/actions/workflows/memoria.yml)
+```
+
+Without a branch, the badge shows the default branch. Add `?branch=NAME` after `badge.svg` for another one.
 
 The preview lists the other workflow files that already exist beside the destination. Memoria reads none of them. A new Memoria job can therefore duplicate a documentation check that one of those workflows already runs.
 
