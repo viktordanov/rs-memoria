@@ -132,16 +132,19 @@ fn guidance_only_sidecars_are_context_not_policy() {
     let project = Project::seed();
     project.baseline();
     let before = project.state();
+    let policy = || project.policy_fingerprint("src/execution/README.md");
+    let reviewed = policy();
     project.write(
         "src/execution/README.memoria.toml",
         "[documentation]\nguidance = [\n    \"Use clear short sentences.\",\n]\n",
     );
     assert_eq!(
-        project.json(&["check"]).0,
-        0,
+        policy(),
+        reviewed,
         "adding a guidance-only sidecar changes no fingerprint"
     );
     project.write("src/execution/README.memoria.toml", "[documentation]\nguidance = [\n    \"Use even shorter sentences.\",\n]\nguidance_files = []\n");
+    assert_eq!(policy(), reviewed);
     assert_eq!(project.json(&["check"]).0, 0);
     // Packets still inherit the local guidance.
     project.append("src/execution/runner.rs", "// edit\n");
@@ -158,37 +161,29 @@ fn guidance_only_sidecars_are_context_not_policy() {
     );
     project.ack_ok("src/execution/README.md");
     fs::remove_file(project.root.join("src/execution/README.memoria.toml")).unwrap();
-    assert_eq!(
-        project.json(&["check"]).0,
-        0,
-        "removing it changes nothing either"
-    );
+    assert_eq!(policy(), reviewed, "removing it changes nothing either");
+    let corpus = project.policy_fingerprint("src/corpus/README.md");
     // A real local rule is policy, as before.
     project.write(
         "src/execution/README.memoria.toml",
         "ignore = [\n    \"*.tmp\",\n]\n\n[documentation]\nguidance = [\n    \"Keep it short.\",\n]\n",
     );
-    assert_eq!(
-        project.cause_codes("src/execution/README.md"),
-        vec!["input_changed"]
-    );
-    assert_eq!(
-        project.cause_codes("src/corpus/README.md"),
-        Vec::<String>::new()
-    );
+    assert_ne!(policy(), reviewed);
+    assert_eq!(project.policy_fingerprint("src/corpus/README.md"), corpus);
     assert_ne!(
         project.state(),
         before,
         "the earlier acknowledgement was recorded"
     );
     // The fixture's existing rule-bearing sidecar keeps its policy meaning (baseline already covers it).
+    let retrieval = project.policy_fingerprint("src/retrieval/README.md");
     project.write(
         "src/retrieval/README.memoria.toml",
         "include = [\n    \"fixtures/**\",\n    \"nothing/**\",\n]\n",
     );
-    assert_eq!(
-        project.cause_codes("src/retrieval/README.md"),
-        vec!["input_changed"]
+    assert_ne!(
+        project.policy_fingerprint("src/retrieval/README.md"),
+        retrieval
     );
 }
 

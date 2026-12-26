@@ -644,6 +644,15 @@ impl Project {
         strings(get(&explain, &["data", "explanation", "covered_by"])).join(", ")
     }
 
+    /// The current selection-policy fingerprint of one document. A rule edit
+    /// changes it even when the same files stay selected, which leaves the
+    /// document current.
+    pub fn policy_fingerprint(&self, document: &str) -> String {
+        let (code, value) = self.json(&["explain", document]);
+        assert_eq!(code, 0, "{document}");
+        get_str(&value, &["data", "policy", "current_hash"]).to_string()
+    }
+
     pub fn cause_codes(&self, document: &str) -> Vec<String> {
         let status = self.doc_status(document);
         let Json::Array(causes) = get(&status, &["causes"]) else {

@@ -1000,9 +1000,26 @@ fn disconnected_readme_stays_visible_with_a_warning() {
 }
 
 #[test]
-fn policy_changes_invalidate_only_inheriting_scopes() {
+fn policy_changes_reach_only_inheriting_scopes() {
     let project = Project::seed();
     project.baseline();
+    let documents = [
+        "README.md",
+        "src/corpus/README.md",
+        "src/execution/README.md",
+        "src/retrieval/README.md",
+        "src/retrieval/naive/README.md",
+    ];
+    let fingerprints = || documents.map(|document| project.policy_fingerprint(document));
+    let changed = |before: &[String; 5], after: &[String; 5]| {
+        documents
+            .into_iter()
+            .enumerate()
+            .filter(|(index, _)| before[*index] != after[*index])
+            .map(|(_, document)| document)
+            .collect::<Vec<_>>()
+    };
+    let reviewed = fingerprints();
     // A root ignore that matches nothing still changes every owner's policy.
     project.write(
         "memoria.toml",
@@ -1011,51 +1028,30 @@ fn policy_changes_invalidate_only_inheriting_scopes() {
             "version = 3\ninclude = [\n    \"nothing/**\",\n]\n",
         ),
     );
-    for doc in [
-        "README.md",
-        "src/corpus/README.md",
-        "src/retrieval/naive/README.md",
-    ] {
-        assert_eq!(project.cause_codes(doc), vec!["input_changed"]);
-    }
-    while let Some(next) = project.next_ready() {
-        project.ack_ok(&next);
-    }
+    let root_rule = fingerprints();
+    assert_eq!(changed(&reviewed, &root_rule), documents);
+    assert_eq!(project.pending(), Vec::<String>::new());
     // A sidecar change affects only its scope.
     project.write(
         "src/retrieval/README.memoria.toml",
         "include = [\n    \"fixtures/**\",\n]\nignore = [\n    \"nothing.txt\",\n]\n",
     );
+    let sidecar = fingerprints();
     assert_eq!(
-        project.cause_codes("src/retrieval/README.md"),
-        vec!["input_changed"]
+        changed(&root_rule, &sidecar),
+        ["src/retrieval/README.md", "src/retrieval/naive/README.md"]
     );
-    assert_eq!(
-        project.cause_codes("src/retrieval/naive/README.md"),
-        vec!["input_changed"]
-    );
-    assert_eq!(
-        project.cause_codes("src/execution/README.md"),
-        Vec::<String>::new()
-    );
-    assert_eq!(project.cause_codes("README.md"), Vec::<String>::new());
-    while let Some(next) = project.next_ready() {
-        project.ack_ok(&next);
-    }
     // A comment-only configuration change means nothing.
     let before = project.state();
     project.append("memoria.toml", "# trailing comment\n");
-    assert_eq!(project.json(&["check"]).0, 0);
+    assert_eq!(fingerprints(), sidecar);
     // A nested .gitignore rule change is policy for its owner.
     project.write("src/execution/.gitignore", "*.tmp\n");
     assert_eq!(
-        project.cause_codes("src/execution/README.md"),
-        vec!["input_changed"]
+        changed(&sidecar, &fingerprints()),
+        ["src/execution/README.md"]
     );
-    assert_eq!(
-        project.cause_codes("src/corpus/README.md"),
-        Vec::<String>::new()
-    );
+    assert_eq!(project.json(&["check"]).0, 0);
     assert_eq!(
         project.state(),
         before,

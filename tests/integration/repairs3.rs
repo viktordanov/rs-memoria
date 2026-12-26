@@ -92,8 +92,10 @@ fn many_ignored_directories_do_not_deadlock_the_ignore_inventory() {
         7,
         "ignored directories contribute no sources"
     );
-    // The root ignore rule changed, so every owner's policy changed: all pending, none lost.
-    assert_eq!(get_u64(&value, &["data", "reviews", "pending"]), 6);
+    // The root ignore rule changed but the selection did not: all six
+    // documents stay current, and none is lost.
+    assert_eq!(get_u64(&value, &["data", "reviews", "current"]), 6);
+    let root_rule = project.policy_fingerprint("README.md");
     let (_, explain) = project.json(&[
         "status",
         "--explain",
@@ -118,11 +120,7 @@ fn many_ignored_directories_do_not_deadlock_the_ignore_inventory() {
         get(&before, &["data", "documents"]),
         get(&after, &["data", "documents"])
     );
-    assert_eq!(
-        project.json(&["check"]).0,
-        1,
-        "the root rule change itself still needs review"
-    );
+    assert_eq!(project.policy_fingerprint("README.md"), root_rule);
 }
 
 // MEM-024

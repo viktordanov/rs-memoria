@@ -514,7 +514,17 @@ fn unverifiable_reviewed_bytes_refuse_a_focused_review() {
 
 #[test]
 fn policy_guidance_and_semantic_changes_each_force_a_full_baseline() {
-    // Effective selection policy.
+    // Effective selection policy, when the rule removes a covered source.
+    let project = mapped_project();
+    project.write(
+        "src/corpus/README.memoria.toml",
+        "ignore = [\"types.rs\"]\n",
+    );
+    let value = review(&project, "src/corpus/README.md");
+    assert!(fallback_codes(&value).contains(&"policy_changed".to_string()));
+    assert_eq!(mode(&value), "full_baseline");
+
+    // A rule that selects the same files keeps the focused review.
     let project = mapped_project();
     project.write(
         "memoria.toml",
@@ -522,9 +532,9 @@ fn policy_guidance_and_semantic_changes_each_force_a_full_baseline() {
             .read_string("memoria.toml")
             .replace("version = 3\n", "version = 3\ninclude = [\"nothing/**\"]\n"),
     );
+    project.append("src/corpus/types.rs", "// change\n");
     let value = review(&project, "src/corpus/README.md");
-    assert!(fallback_codes(&value).contains(&"policy_changed".to_string()));
-    assert_eq!(mode(&value), "full_baseline");
+    assert!(!fallback_codes(&value).contains(&"policy_changed".to_string()));
 
     // Authored guidance.
     let project = mapped_project();

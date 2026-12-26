@@ -271,9 +271,20 @@ impl ManifestDiff {
             && self.imports.is_empty()
     }
 
-    /// Whether anything other than the document's own bytes changed.
+    /// Whether a reviewed input other than the document's own bytes changed.
+    ///
+    /// A selection-policy difference alone is not an input change: a rule
+    /// that adds or removes an input already appears in `files`. The policy
+    /// stays in the difference, so an acknowledgement still binds it.
     pub fn inputs_changed(&self) -> bool {
-        self.policy.is_some() || !self.files.is_empty() || !self.imports.is_empty()
+        !self.files.is_empty() || !self.imports.is_empty()
+    }
+
+    /// Whether a source entered or left the scope.
+    pub fn path_set_changed(&self) -> bool {
+        self.files
+            .iter()
+            .any(|change| !matches!(change, InputChange::Changed { .. }))
     }
 }
 
@@ -369,6 +380,16 @@ mod tests {
         assert!(matches!(&diff.files[1], InputChange::Added(f) if f.path.as_str() == "c.rs"));
         assert!(matches!(&diff.files[2], InputChange::Removed(f) if f.path.as_str() == "d.rs"));
         assert!(diff.inputs_changed());
+    }
+
+    #[test]
+    fn policy_only_change_is_not_input_change_but_stays_a_difference() {
+        let before = manifest(vec![file("a.rs", 1, 1)], 5);
+        let mut after = before.clone();
+        after.policy_hash = Hash64(2);
+        let diff = before.diff(&after);
+        assert!(!diff.inputs_changed());
+        assert!(!diff.is_empty(), "an acknowledgement still sees it");
     }
 
     #[test]

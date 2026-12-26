@@ -169,37 +169,27 @@ fn repository_rules_remain_deterministic_inputs() {
     // A repository rule that selects nothing new still changes policy for
     // every inheriting boundary.
     project.append(".gitignore", "never-present-here/**\n");
-    assert_eq!(project.cause_codes("README.md"), vec!["input_changed"]);
-    // Every boundary inherits the root rule change, so the plan starts at a
-    // leaf that waits on nothing. Compare that document with its own record.
-    let ready = project.next_ready().expect("a ready document");
-    let recorded = policy_hash(&project, &ready);
-    let (packet, _) = project.review_full(&ready);
-    assert_ne!(
-        get_str(
-            &parse_json(&fs::read(&packet).unwrap()),
-            &["data", "manifest", "policy_hash"]
-        ),
-        recorded,
-        "{ready}: the repository rule changed the policy"
-    );
+    for document in ["README.md", "src/retrieval/naive/README.md"] {
+        assert_ne!(
+            project.policy_fingerprint(document),
+            policy_hash(&project, document),
+            "{document}: the repository rule changed the policy"
+        );
+    }
+    assert_eq!(project.pending(), Vec::<String>::new());
     // A nested repository rule reaches only its own scope.
     let scoped = Project::seed();
     scoped.baseline();
     let scoped_leaf = policy_hash(&scoped, "src/retrieval/naive/README.md");
     scoped.write("src/corpus/.gitignore", "local-only/**\n");
-    assert_eq!(
-        scoped.cause_codes("src/corpus/README.md"),
-        vec!["input_changed"]
+    assert_ne!(
+        scoped.policy_fingerprint("src/corpus/README.md"),
+        policy_hash(&scoped, "src/corpus/README.md")
     );
     assert_eq!(
-        scoped.cause_codes("src/retrieval/naive/README.md"),
-        Vec::<String>::new(),
+        scoped.policy_fingerprint("src/retrieval/naive/README.md"),
+        scoped_leaf,
         "an unrelated boundary keeps its policy"
-    );
-    assert_eq!(
-        policy_hash(&scoped, "src/retrieval/naive/README.md"),
-        scoped_leaf
     );
 }
 
@@ -221,10 +211,10 @@ fn host_directory_rules_do_not_hide_repository_policy() {
         &Json::Number(0),
         "a host directory rule must not change repository policy"
     );
-    assert_eq!(policy_hash(&project, "README.md"), before);
+    assert_eq!(project.policy_fingerprint("README.md"), before);
     // Editing the hidden directory's rules is still a real policy change.
     project.write("rules-only/.gitignore", "*.other\n");
-    assert_eq!(project.cause_codes("README.md"), vec!["input_changed"]);
+    assert_ne!(project.policy_fingerprint("README.md"), before);
 }
 
 #[test]
@@ -413,4 +403,30 @@ fn clean_clone_is_current_with_distinct_host_rule_profiles() {
             "{label}: check rewrote nothing"
         );
     }
+}
+
+#[test]
+fn a_rule_that_selects_the_same_files_leaves_every_review_current() {
+    let project = Project::seed();
+    project.baseline();
+    let before = project.state();
+    project.append(".gitignore", "never-present-here/**\n");
+    assert_eq!(project.json(&["check"]).0, 0);
+    assert_eq!(project.pending(), Vec::<String>::new());
+    // A rule that removes a covered source still needs a review.
+    project.write(
+        "memoria.toml",
+        project
+            .read_string("memoria.toml")
+            .replace("version = 3\n", "version = 3\ninclude = []\n"),
+    );
+    assert_eq!(project.state(), before, "no review was written");
+    project.write(
+        "src/execution/README.memoria.toml",
+        "ignore = [\"runner.rs\"]\n",
+    );
+    assert_eq!(
+        project.cause_codes("src/execution/README.md"),
+        vec!["input_changed"]
+    );
 }

@@ -23,7 +23,16 @@ Contents:
 
 ## Unreleased
 
+Update the executable in CI before you use this version locally. It calls a document current after a rule edit that selects the same files, and an older `memoria check` still calls it pending.
+
+### Fewer reviews that change nothing
+
+- An edit to `.gitignore`, `memoria.toml`, or a sidecar makes a document pending only when it adds or removes one of the document's sources. Before, one new ignore line made every document below it pending, although no reviewed file had changed.
+
 ### Development
+
+- The setup Action reads the HTTP status before the exit status of `curl`. A server error with a long error page is now retried, up to four attempts with growing pauses, and a missing release asset is named as missing.
+- The infrastructure tests compile on macOS again.
 
 - A push or pull request that changes only the landing page in `site/` runs no Acceptance or Setup Action job. `site/` changes alongside documentation still run the documentation job, and alongside code the full build.
 

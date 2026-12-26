@@ -93,21 +93,20 @@ fn ignore_files_in_directories_without_eligible_files_still_change_policy() {
         get_str(&explain, &["data", "explanation", "outcome"]),
         "git-ignored"
     );
+    let reviewed = project.policy_fingerprint("README.md");
     project.write("empty/.gitignore", "cache.log\n");
-    assert_eq!(project.cause_codes("README.md"), vec!["input_changed"]);
-    assert_eq!(project.json(&["check"]).0, 1);
-    project.ack_ok("README.md");
-    assert_eq!(project.json(&["check"]).0, 0);
+    assert_ne!(project.policy_fingerprint("README.md"), reviewed);
+    assert_eq!(project.json(&["check"]).0, 0, "the same files are selected");
     // An ignore file inside an ignored directory is never used by Git and never read.
     project.write(".gitignore", "ignored-output/**\n**/.gitignore\nbuild/\n");
-    project.canonical_loop();
+    let ignored = project.policy_fingerprint("README.md");
     project.write("build/.gitignore", "one\n");
     project.write("build/artifact.bin", "x\n");
-    assert_eq!(project.json(&["check"]).0, 0);
+    assert_eq!(project.policy_fingerprint("README.md"), ignored);
     project.write("build/.gitignore", "two\n");
     assert_eq!(
-        project.json(&["check"]).0,
-        0,
+        project.policy_fingerprint("README.md"),
+        ignored,
         "policy inside an ignored directory is not applicable"
     );
     let (_, status) = project.json(&["status"]);
@@ -121,6 +120,7 @@ fn ignore_files_in_directories_without_eligible_files_still_change_policy() {
             .success()
     );
     project.write("vendor/lib/.gitignore", "inner\n");
+    assert_eq!(project.policy_fingerprint("README.md"), ignored);
     assert_eq!(project.json(&["check"]).0, 0);
 }
 

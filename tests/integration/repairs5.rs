@@ -129,6 +129,7 @@ fn reserved_guidance_rules_never_enter_project_policy() {
     project.write(".agents/skills/memoria/.gitignore", "*.log\n");
     project.write(".agents/skills/memoria/user.txt", "old user skill\n");
     project.baseline();
+    let reviewed = project.policy_fingerprint("README.md");
     assert_eq!(
         project
             .json(&[
@@ -144,14 +145,15 @@ fn reserved_guidance_rules_never_enter_project_policy() {
     assert!(project.exists(".agents/skills/memoria.backup/user.txt"));
     assert!(project.exists(".agents/skills/memoria.backup/.gitignore"));
     assert_eq!(
-        project.json(&["check"]).0,
-        0,
+        project.policy_fingerprint("README.md"),
+        reviewed,
         "installation changes no policy"
     );
     // Rules inside the installed package, a backup, transaction artifacts, or state stay irrelevant.
     project.write(".agents/skills/memoria/.gitignore", "*.tmp\n");
     project.write(".agents/skills/memoria.backup/.gitignore", "*.other\n");
     project.write(".memoria/.gitignore", "*.bak\n");
+    assert_eq!(project.policy_fingerprint("README.md"), reviewed);
     assert_eq!(project.json(&["check"]).0, 0);
     // Custom parent: the pre-install directory is its own documentation boundary, so
     // installing moves only that boundary's content into the backup.
@@ -168,6 +170,7 @@ fn reserved_guidance_rules_never_enter_project_policy() {
         "\nSee [the old skill](custom/memoria/README.md).\n",
     );
     project.baseline();
+    let reviewed = project.policy_fingerprint("README.md");
     let parent = project.root.join("custom");
     assert_eq!(
         project
@@ -183,12 +186,13 @@ fn reserved_guidance_rules_never_enter_project_policy() {
             .0,
         0
     );
-    assert_eq!(project.json(&["check"]).0, 0);
+    assert_eq!(project.policy_fingerprint("README.md"), reviewed);
     project.write("custom/memoria.backup/.gitignore", "*.other\n");
+    assert_eq!(project.policy_fingerprint("README.md"), reviewed);
     assert_eq!(project.json(&["check"]).0, 0);
     // A sibling directory's rules are active project policy as before.
     project.write("custom/memoria.tools/.gitignore", "*.log\n");
-    assert_eq!(project.cause_codes("README.md"), vec!["input_changed"]);
+    assert_ne!(project.policy_fingerprint("README.md"), reviewed);
 }
 
 // MEM-033
@@ -206,12 +210,14 @@ fn ignore_files_inside_excluded_directories_are_inactive_policy() {
         "selected",
         "tracked files inside an ignored directory stay eligible"
     );
+    let reviewed = project.policy_fingerprint("README.md");
     project.write("build/.gitignore", "*.other\n");
     assert_eq!(
-        project.json(&["check"]).0,
-        0,
+        project.policy_fingerprint("README.md"),
+        reviewed,
         "Git never reads that nested rule file"
     );
+    assert_eq!(project.json(&["check"]).0, 0);
     // The tracked content itself is still hashed.
     project.append("build/tracked.txt", "more\n");
     assert_eq!(project.cause_codes("README.md"), vec!["input_changed"]);
@@ -219,10 +225,10 @@ fn ignore_files_inside_excluded_directories_are_inactive_policy() {
     // Directories Git does traverse keep active rules (the MEM-008 cases).
     project.write("empty/.gitignore", "*.log\n");
     project.write("empty/cache.log", "x\n");
-    assert_eq!(project.cause_codes("README.md"), vec!["input_changed"]);
-    project.ack_ok("README.md");
+    let active = project.policy_fingerprint("README.md");
+    assert_ne!(active, reviewed);
     project.write("empty/.gitignore", "cache.log\n");
-    assert_eq!(project.cause_codes("README.md"), vec!["input_changed"]);
+    assert_ne!(project.policy_fingerprint("README.md"), active);
 }
 
 // MEM-034
@@ -270,22 +276,29 @@ fn ignore_files_without_effective_rules_do_not_change_policy() {
     let project = Project::seed();
     project.baseline();
     let before = project.state();
+    let policies = || {
+        [
+            project.policy_fingerprint("README.md"),
+            project.policy_fingerprint("src/corpus/README.md"),
+        ]
+    };
+    let reviewed = policies();
     project.write("empty/.gitignore", "# comment only\n");
     project.write("src/corpus/.gitignore", "\n   \n# nothing\n");
     project.write(".git/info/exclude", "# comment\n");
-    assert_eq!(project.json(&["check"]).0, 0);
+    assert_eq!(policies(), reviewed);
     fs::remove_file(project.root.join("empty/.gitignore")).unwrap();
-    assert_eq!(project.json(&["check"]).0, 0);
+    assert_eq!(policies(), reviewed);
     // A real rule, and its removal, are policy changes.
     project.write("empty/.gitignore", "*.log\n");
-    assert_eq!(project.cause_codes("README.md"), vec!["input_changed"]);
+    assert_ne!(policies(), reviewed);
     project.write("empty/.gitignore", "# rule removed\n");
-    assert_eq!(project.json(&["check"]).0, 0);
+    assert_eq!(policies(), reviewed);
     // `.git/info/exclude` is a host source. Its rules still decide Git
     // eligibility, but they never enter the repository policy inventory,
     // so a rule that matches no project input changes nothing.
     project.write(".git/info/exclude", "*.tmp\n");
+    assert_eq!(policies(), reviewed);
     assert_eq!(project.json(&["check"]).0, 0);
-    assert_eq!(project.cause_codes("README.md"), Vec::<String>::new());
     assert_eq!(project.state(), before);
 }

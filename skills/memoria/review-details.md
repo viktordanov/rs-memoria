@@ -33,7 +33,7 @@ The line range in `data.review.sections[].lines` is a hint for the current bytes
 | `document_classification_changed` | A Markdown file gained its first marker or lost its last marker. |
 | `mapping_invalid` | The document's section mappings are invalid. |
 | `mapping_changed` | The section mappings changed since the last review. |
-| `policy_changed` | The selection policy changed. |
+| `policy_changed` | The selection policy changed, and a source entered or left the scope. |
 | `imports_changed` | An imported export changed. Review the provider first, then render. |
 | `semantic_invalidation` | Someone requested a semantic review with `memoria invalidate`. |
 | `guidance_changed` | The project guidance changed since the last review. |

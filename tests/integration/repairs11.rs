@@ -5,21 +5,12 @@ use crate::common;
 
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
-use std::path::Path;
 use std::process::{Command, Stdio};
 
 use common::*;
 use memoria_infrastructure::json::Json;
 
 const BOM: &[u8] = b"\xef\xbb\xbf";
-
-fn policy_hash(packet: &Path) -> String {
-    get_str(
-        &parse_json(&fs::read(packet).unwrap()),
-        &["data", "manifest", "policy_hash"],
-    )
-    .to_string()
-}
 
 fn with_bom(text: &str) -> Vec<u8> {
     let mut bytes = BOM.to_vec();
@@ -37,6 +28,8 @@ fn bom_prefixed_ignore_comments_have_no_policy_meaning() {
     project.git(&["config", "core.excludesFile", global.to_str().unwrap()]);
     project.baseline();
     let before = project.state();
+    let policy = || project.policy_fingerprint("src/execution/README.md");
+    let reviewed = policy();
     let rules = project.read_string(".gitignore");
     // Add, edit, and remove a BOM-prefixed first-line comment in every
     // ignore source: never review work.
@@ -50,7 +43,7 @@ fn bom_prefixed_ignore_comments_have_no_policy_meaning() {
         ("remove comment", rules.clone().into_bytes()),
     ] {
         project.write(".gitignore", &content);
-        assert_eq!(project.json(&["check"]).0, 0, ".gitignore {label}");
+        assert_eq!(policy(), reviewed, ".gitignore {label}");
     }
     for (label, content) in [
         ("add", with_bom("# repository comment\n")),
@@ -58,14 +51,14 @@ fn bom_prefixed_ignore_comments_have_no_policy_meaning() {
         ("remove", b"# repository comment edited\n".to_vec()),
     ] {
         fs::write(project.root.join(".git/info/exclude"), &content).unwrap();
-        assert_eq!(project.json(&["check"]).0, 0, "repository excludes {label}");
+        assert_eq!(policy(), reviewed, "repository excludes {label}");
     }
     for (label, content) in [
         ("edit", with_bom("# global comment edited\n")),
         ("remove", b"# global comment edited\n".to_vec()),
     ] {
         fs::write(&global, &content).unwrap();
-        assert_eq!(project.json(&["check"]).0, 0, "global excludes {label}");
+        assert_eq!(policy(), reviewed, "global excludes {label}");
     }
     assert_eq!(project.state(), before, "no state was written");
     // Git agrees that only the rule lines matter.
@@ -80,25 +73,21 @@ fn bom_prefixed_ignore_comments_have_no_policy_meaning() {
     // A real rule behind a BOM is a policy change with the same identity as
     // the plain spelling, and a BOM on a later line is pattern content.
     project.write(".gitignore", &rules);
-    assert_eq!(project.json(&["check"]).0, 0);
+    assert_eq!(policy(), reviewed);
     project.write(".gitignore", with_bom(&format!("*.log\n{rules}")));
-    assert_eq!(
-        project.cause_codes("src/execution/README.md"),
-        vec!["input_changed"]
-    );
-    let (bom_packet, _) = project.review_full("src/execution/README.md");
+    let behind_bom = policy();
+    assert_ne!(behind_bom, reviewed);
     project.write(".gitignore", format!("*.log\n{rules}"));
-    let (plain_packet, _) = project.review_full("src/execution/README.md");
-    assert_eq!(policy_hash(&bom_packet), policy_hash(&plain_packet));
+    assert_eq!(policy(), behind_bom);
     project.write(".gitignore", &rules);
-    assert_eq!(project.json(&["check"]).0, 0);
+    assert_eq!(policy(), reviewed);
     let mut embedded = format!("# c\n{rules}").into_bytes();
     embedded.extend_from_slice(BOM);
     embedded.extend_from_slice(b"# git treats this as a pattern\n");
     project.write(".gitignore", &embedded);
-    assert_eq!(
-        project.cause_codes("src/execution/README.md"),
-        vec!["input_changed"],
+    assert_ne!(
+        policy(),
+        reviewed,
         "an embedded BOM line is a rule, exactly as in Git"
     );
     assert_eq!(project.state(), before);

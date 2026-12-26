@@ -157,13 +157,20 @@ fn root_guidance_only_sidecar_is_context_not_policy() {
     let project = Project::seed();
     project.baseline();
     let before = project.state();
+    let documents = [
+        "README.md",
+        "src/corpus/README.md",
+        "src/retrieval/naive/README.md",
+    ];
+    let policies = || documents.map(|document| project.policy_fingerprint(document));
+    let reviewed = policies();
     project.write(
         "README.memoria.toml",
         "[documentation]\nguidance = [\n    \"Use clear short sentences.\",\n]\n",
     );
     assert_eq!(
-        project.json(&["check"]).0,
-        0,
+        policies(),
+        reviewed,
         "adding a root instruction-only sidecar changes no fingerprint"
     );
     project.write(
@@ -186,19 +193,15 @@ fn root_guidance_only_sidecar_is_context_not_policy() {
     );
     project.ack_ok("src/retrieval/naive/README.md");
     fs::remove_file(project.root.join("README.memoria.toml")).unwrap();
-    assert_eq!(project.json(&["check"]).0, 0, "removing it changes nothing");
+    assert_eq!(policies(), reviewed, "removing it changes nothing");
     assert_ne!(project.state(), before);
     // A root sidecar with a real rule is policy for every owner; memoria.toml edits remain policy too.
     project.write("README.memoria.toml", "ignore = [\n    \"*.tmp\",\n]\n");
-    for doc in [
-        "README.md",
-        "src/corpus/README.md",
-        "src/retrieval/naive/README.md",
-    ] {
-        assert_eq!(project.cause_codes(doc), vec!["input_changed"], "{doc}");
+    for (current, previous) in policies().iter().zip(&reviewed) {
+        assert_ne!(current, previous);
     }
     fs::remove_file(project.root.join("README.memoria.toml")).unwrap();
-    assert_eq!(project.json(&["check"]).0, 0);
+    assert_eq!(policies(), reviewed);
     project.write(
         "memoria.toml",
         project.read_string("memoria.toml").replace(
@@ -206,7 +209,7 @@ fn root_guidance_only_sidecar_is_context_not_policy() {
             "version = 3\ninclude = [\n    \"nothing/**\",\n]\n",
         ),
     );
-    assert_eq!(project.cause_codes("README.md"), vec!["input_changed"]);
+    assert_ne!(policies()[0], reviewed[0]);
 }
 
 // MEM-040 (partial): human and JSON report one complete record count.

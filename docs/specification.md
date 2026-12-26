@@ -32,8 +32,8 @@ This table gives the required result for each change:
 | A host rule removes an untracked selected file | Every manifest whose scope held that file loses it, and those documents require review. |
 | A host rule exposes an untracked file | Every document whose scope contains the file gains it and requires review. |
 | A host rule matches a tracked file | The file stays selected, and its byte changes still require review. |
-| A repository `.gitignore` rule changes | Applicable repository policy changes, even without a selected-file change. |
-| A Memoria selection rule changes | Applicable Memoria policy changes. |
+| A repository `.gitignore` rule or a Memoria selection rule changes the selected files | Every document that gains or loses a source requires review. |
+| Such a rule changes and selects the same files | The policy fingerprint and the review token change. No document requires a new review. |
 | Selected content changes with an identical size or timestamp | Its raw byte hash changes, and every document whose scope contains it requires review. |
 
 The repository policy inventory uses `gix-ignore` inside the infrastructure boundary.
@@ -422,6 +422,11 @@ A broad AST framework is not required for the core pilot.
 Ownership changes, ignore changes, and filter changes can change what a review covers.
 Memoria must detect changes to the effective review inputs and policy.
 
+A rule edit that selects the same files must not make a document pending, because every input a reviewer read is still the same.
+A rule edit that adds or removes a source already appears as a changed input.
+The policy fingerprint still belongs to the review token, so a rule edit between a capture and its acknowledgement refuses that acknowledgement.
+A release that changes a fingerprint algorithm or a filter must request the affected reviews explicitly, because the policy fingerprint alone does not.
+
 Project documentation guidance is review context only.
 Changing a guidance entry or a guidance file must not automatically make documentation stale.
 Memoria cannot deterministically prove that existing prose follows a semantic writing rule.
@@ -481,7 +486,7 @@ Explicit invalidation is separate from input staleness:
 
 ```text
 Input staleness
-= deterministic change to scope sources, imports, handoffs, or fingerprint policy
+= deterministic change to scope sources, imports, or handoffs
 
 Explicit invalidation
 = semantic review requested by a human or agent with a reason

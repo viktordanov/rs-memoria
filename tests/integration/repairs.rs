@@ -443,26 +443,26 @@ fn ignored_gitignore_files_still_change_policy() {
         get_str(&explain, &["data", "explanation", "outcome"]),
         "git-ignored"
     );
+    let execution = project.policy_fingerprint("src/execution/README.md");
+    let corpus = project.policy_fingerprint("src/corpus/README.md");
     project.write("src/execution/.gitignore", ".gitignore\nfuture-output/\n");
-    assert_eq!(
-        project.cause_codes("src/execution/README.md"),
-        vec!["input_changed"]
+    assert_ne!(
+        project.policy_fingerprint("src/execution/README.md"),
+        execution
     );
-    assert_eq!(
-        project.cause_codes("src/corpus/README.md"),
-        Vec::<String>::new()
-    );
-    assert_eq!(project.json(&["check"]).0, 1);
+    assert_eq!(project.policy_fingerprint("src/corpus/README.md"), corpus);
     // A self-ignored root .gitignore affects every owner.
     let project = Project::seed();
     project.write(".gitignore", "ignored-output/**\n.gitignore\n");
     project.baseline();
+    let documents = ["README.md", "src/corpus/README.md"];
+    let reviewed = documents.map(|document| project.policy_fingerprint(document));
     project.write(
         ".gitignore",
         "ignored-output/**\n.gitignore\nfuture-output/\n",
     );
-    for doc in ["README.md", "src/corpus/README.md"] {
-        assert_eq!(project.cause_codes(doc), vec!["input_changed"], "{doc}");
+    for (document, before) in documents.into_iter().zip(reviewed) {
+        assert_ne!(project.policy_fingerprint(document), before, "{document}");
     }
 }
 

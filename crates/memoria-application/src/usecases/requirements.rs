@@ -275,7 +275,11 @@ pub fn build(
                     }),
                 ));
             }
-            if record.manifest.policy_hash != current.policy_hash {
+            // A rule edit that selects the same files changes no coverage, so
+            // it forces no full baseline. It stays listed under `changes`.
+            if record.manifest.policy_hash != current.policy_hash
+                && record.manifest.diff(&current).path_set_changed()
+            {
                 fallbacks.push(reason(
                     "policy_changed",
                     Some(document.as_str()),

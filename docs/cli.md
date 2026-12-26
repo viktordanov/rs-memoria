@@ -237,6 +237,8 @@ Source evidence: [reserved paths](../crates/memoria-application/src/snapshot.rs#
 
 The fingerprint policy includes applicable repository `.gitignore` rules and Memoria selection scopes.
 Host excludes affect Git eligibility but never enter the policy hash.
+A rule edit makes a document pending only when it adds or removes one of the document's sources.
+A rule edit that selects the same files changes the fingerprint alone, so it only refuses an artifact that was captured before the edit.
 Git traversal determines which directory ignore files are active.
 Ignored directories, nested repositories, and reserved trees stop that traversal.
 If Git ignores an active `.gitignore` file, its rules can still affect policy.
@@ -849,7 +851,7 @@ the whole document, the effective guidance, and every active covered reason.
 | `handoff_changed` | A handoff appeared or disappeared, so a subtree left or entered the scope. The identity is the subtree. |
 | `coverage_unrecorded` | A source entered the scope, and the last review of this document did not record its handed-off folders. The identity is the source path. |
 | `document_classification_changed` | A Markdown file gained its first marker or lost its last, so it left or joined the scope. |
-| `policy_changed` | The effective selection policy changed. |
+| `policy_changed` | The effective selection policy changed, and a source entered or left the scope. |
 | `imports_changed` | An imported contract changed. |
 | `semantic_invalidation` | An explicit reason requires a semantic review. |
 | `guidance_changed` | The effective guidance changed since the last review. |

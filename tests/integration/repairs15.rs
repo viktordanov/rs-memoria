@@ -151,6 +151,8 @@ fn ignore_rule_bytes_outside_utf8_change_the_repository_policy() {
         assert_eq!(ack_json(&project, &packet, &token).0, 0, "{source}");
         assert_eq!(project.json(&["check"]).0, 0, "{source}");
         // ASCII control in the same source: unchanged selection, changed policy.
+        // A source edit asks for the review; the rule edit alone would not.
+        project.write("a.rs", "source, edited\n");
         fs::write(&rule, [SECOND, b"*.log\n"].concat()).unwrap();
         let (packet, token, _) = capture(&project);
         let state = project.state();
@@ -229,6 +231,7 @@ fn utf8_rules_keep_their_fingerprints_and_prior_state_stays_current() {
     let project = Project::seed();
     project.baseline();
     let state = project.state();
+    let reviewed = project.policy_fingerprint("src/execution/README.md");
     // A rule containing multibyte UTF-8 is a policy change like any other,
     // and the same bytes restore the reviewed policy exactly.
     let rules = project.read(".gitignore");
@@ -236,11 +239,15 @@ fn utf8_rules_keep_their_fingerprints_and_prior_state_stays_current() {
         ".gitignore",
         [rules.as_slice(), "caf\u{e9}/\n".as_bytes()].concat(),
     );
-    assert_eq!(
-        project.cause_codes("src/execution/README.md"),
-        vec!["input_changed"]
+    assert_ne!(
+        project.policy_fingerprint("src/execution/README.md"),
+        reviewed
     );
     project.write(".gitignore", &rules);
+    assert_eq!(
+        project.policy_fingerprint("src/execution/README.md"),
+        reviewed
+    );
     assert_eq!(project.json(&["check"]).0, 0);
     assert_eq!(project.state(), state, "inspection never rewrote state");
 }
