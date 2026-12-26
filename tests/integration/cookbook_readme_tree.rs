@@ -22,44 +22,6 @@ fn readme_tree() -> Project {
     project
 }
 
-/// Save a fresh artifact of `document` into the masked directory, then
-/// acknowledge it as `docs-agent`. Returns the human output of the ack.
-fn save_and_ack(project: &Project, document: &str, result: &str, note: &str) -> String {
-    let save = project.packets.path().to_str().unwrap().to_string();
-    let output = project.run(&["review", document, "--save", &save]);
-    assert_eq!(output.status.code(), Some(0), "save {document}");
-    let prefix = format!("memoria-manifest-{}-", document.replace('/', "_"));
-    let mut names: Vec<_> = fs::read_dir(project.packets.path())
-        .unwrap()
-        .map(|e| e.unwrap().path())
-        .filter(|p| {
-            p.file_name()
-                .unwrap()
-                .to_string_lossy()
-                .starts_with(&prefix)
-        })
-        .collect();
-    assert_eq!(names.len(), 1, "{names:?}");
-    let packet = names.pop().unwrap();
-    let text = cookbook_run(
-        project,
-        &[
-            "ack",
-            document,
-            "--packet",
-            packet.to_str().unwrap(),
-            "--reviewer",
-            "docs-agent",
-            "--result",
-            result,
-            "--note",
-            note,
-        ],
-    );
-    fs::remove_file(packet).unwrap();
-    text
-}
-
 fn replace(project: &Project, path: &str, from: &str, to: &str) {
     let text = project.read_string(path);
     assert!(text.contains(from), "{path} contains {from:?}");
@@ -114,12 +76,12 @@ fn the_readme_tree_cookbook_matches_a_real_run() {
     ));
     captured.push((
         "ack-refactor",
-        save_and_ack(
+        cookbook_review_and_ack(
             &project,
             "services/api/README.md",
-            "no-update",
             "The rename is internal. The endpoints and the summary stay true.",
-        ),
+        )
+        .1,
     ));
     captured.push(("plan-after-refactor", cookbook_run(&project, &["review"])));
     assert!(project.pending().is_empty());
@@ -153,12 +115,12 @@ fn the_readme_tree_cookbook_matches_a_real_run() {
     );
     captured.push((
         "ack-behavior",
-        save_and_ack(
+        cookbook_review_and_ack(
             &project,
             "services/api/README.md",
-            "updated",
             "The API now appends each order to orders.log, and the summary says so.",
-        ),
+        )
+        .1,
     ));
     captured.push(("plan-render", cookbook_run(&project, &["review"])));
     captured.push(("render", cookbook_run(&project, &["render"])));
@@ -168,12 +130,13 @@ fn the_readme_tree_cookbook_matches_a_real_run() {
     ));
     captured.push((
         "ack-root",
-        save_and_ack(
+        cookbook_review_and_ack_with(
             &project,
             "README.md",
-            "no-update",
             "The new API summary fits the root page. The root text around it stays true.",
-        ),
+            &["--result", "no-update"],
+        )
+        .1,
     ));
     captured.push(("check", cookbook_run(&project, &["check"])));
     assert!(project.pending().is_empty());
@@ -226,12 +189,12 @@ fn the_readme_tree_cookbook_matches_a_real_run() {
     ));
     captured.push((
         "ack-api-guide",
-        save_and_ack(
+        cookbook_review_and_ack(
             &project,
             "services/api/README.md",
-            "no-update",
             "The API reads no environment variable, so the README needs no list.",
-        ),
+        )
+        .1,
     ));
     project.append(
         "services/web/README.md",
@@ -239,12 +202,12 @@ fn the_readme_tree_cookbook_matches_a_real_run() {
     );
     captured.push((
         "ack-web-guide",
-        save_and_ack(
+        cookbook_review_and_ack(
             &project,
             "services/web/README.md",
-            "updated",
             "The README lists API_URL, the one variable that cart.ts reads.",
-        ),
+        )
+        .1,
     ));
     captured.push(("plan-after-guide", cookbook_run(&project, &["review"])));
     assert!(project.pending().is_empty());

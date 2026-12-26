@@ -295,29 +295,27 @@ How to read:
   Guidance: memoria guidance services/api/README.md
 Next:
   1. Read the whole document and the listed inputs; edit services/api/README.md if it is wrong.
-  2. After any edit, save a fresh artifact: dir=$(mktemp -d); memoria review services/api/README.md --save "$dir"
-  3. Record the result: memoria ack services/api/README.md --packet <saved file> --reviewer <you> --result <updated|no-update> --note "<why>"
+  2. After any edit, run this review again: the edit changes the token.
+  3. Record the result: memoria ack services/api/README.md --token mrv3.<token> --reviewer <your name> --note "<why>"
 ```
 
 The `Downstream:` line names the root README, which imports the summary.
 The rename does not change what the README says. The endpoints and the summary stay true.
 
-3. Save a fresh artifact outside the project. Run `dir=$(mktemp -d)`, then `memoria review services/api/README.md --save "$dir"`.
-4. Record the result with `--result no-update` and a note that states the fact you checked:
+3. Copy the `ack` line that the review printed, and write a note that states the fact you checked:
 
 ```sh
-memoria ack services/api/README.md \
-  --packet "$dir"/memoria-manifest-services_api_README.md-<id>.json \
-  --reviewer docs-agent --result no-update \
+memoria ack services/api/README.md --token mrv3.<token> --reviewer docs-agent \
   --note "The rename is internal. The endpoints and the summary stay true."
 ```
 
 <!-- cookbook-output: ack-refactor -->
 ```text
 Recorded services/api/README.md revision 2 (no-update) by docs-agent
+No document needs review. Commit memoria.lock with your change.
 ```
 
-5. Run `memoria review` again:
+4. Run `memoria review` again:
 
 <!-- cookbook-output: plan-after-refactor -->
 ```text
@@ -366,7 +364,7 @@ The plan is the same as for the rename. Memoria cannot tell a rename from a beha
 +The orders API accepts orders over HTTP, keeps them in memory, and appends each one to `orders.log`. It depends on no other service.
 ```
 
-3. Save a fresh artifact, then record `--result updated`:
+3. Run the review again, because the edit changed the token, then acknowledge:
 
 <!-- cookbook-output: ack-behavior -->
 ```text
@@ -377,6 +375,7 @@ warning [imports_outdated]
   import of services/api/README.md#summary differs from the current export; run `memoria render`
 
 Recorded services/api/README.md revision 3 (updated) by docs-agent
+1 document left. Next: memoria render README.md
 ```
 
 The warning tells you that the root README still holds the old summary.
@@ -446,18 +445,19 @@ How to read:
   Guidance: memoria guidance README.md
 Next:
   1. Read the whole document and the listed inputs, then the rest of the scope; edit README.md if it is wrong.
-  2. After any edit, save a fresh artifact: dir=$(mktemp -d); memoria review README.md --save "$dir"
-  3. Record the result: memoria ack README.md --packet <saved file> --reviewer <you> --result <updated|no-update> --note "<why>"
+  2. After any edit, run this review again: the edit changes the token.
+  3. Record the result: memoria ack README.md --token mrv3.<token> --reviewer <your name> --note "<why>"
 ```
 
 The mode is `full baseline` with the reason `imports_changed`. Read the whole root README again, not only the new summary.
 In this project, the new summary fits the root page, and the text around it stays true.
 
-7. Save a fresh artifact, then record `--result no-update`. The rendered copy is not an author edit.
+7. Acknowledge with `--result no-update`. The rendered copy is not an author edit, and Memoria cannot tell the two apart here:
 
 <!-- cookbook-output: ack-root -->
 ```text
 Recorded README.md revision 2 (no-update) by docs-agent
+No document needs review. Commit memoria.lock with your change.
 ```
 
 8. Run `memoria check`:
@@ -465,6 +465,7 @@ Recorded README.md revision 2 (no-update) by docs-agent
 <!-- cookbook-output: check -->
 ```text
 OK: 4 document(s) current, imports rendered, no coverage or structure errors.
+memoria.lock is not committed. Commit it with your change, or CI does not see these reviews.
 ```
 
 A passing check proves that every document matches its last review and that every import is rendered. It does not prove that the summaries are correct.
@@ -551,18 +552,19 @@ How to read:
   Guidance: memoria guidance services/web/README.md (changed since the last review; apply the current text)
 Next:
   1. Read the whole document and the listed inputs, then the rest of the scope; edit services/web/README.md if it is wrong.
-  2. After any edit, save a fresh artifact: dir=$(mktemp -d); memoria review services/web/README.md --save "$dir"
-  3. Record the result: memoria ack services/web/README.md --packet <saved file> --reviewer <you> --result <updated|no-update> --note "<why>"
+  2. After any edit, run this review again: the edit changes the token.
+  3. Record the result: memoria ack services/web/README.md --token mrv3.<token> --reviewer <your name> --note "<why>"
 ```
 
 The `Read:` list names only the README, because no source changed. To apply the new rule, also read `services/web/src/cart.ts`. It reads `API_URL`.
 
-6. Review the API README. The API reads no environment variable, so record `--result no-update`:
+6. Review the API README. The API reads no environment variable, so acknowledge it without an edit:
 
 <!-- cookbook-output: ack-api-guide -->
 ```text
 Recorded services/api/README.md revision 4 (no-update) by docs-agent
 Cleared invalidations: #1
+1 document left. Next: memoria review services/web/README.md
 ```
 
 7. Add the variable to the web README, outside its export:
@@ -573,12 +575,13 @@ Cleared invalidations: #1
 +- `API_URL` sets the address of the orders API. The default is `http://localhost:8080`.
 ```
 
-8. Save a fresh artifact, then record `--result updated`:
+8. Run the review again, then acknowledge:
 
 <!-- cookbook-output: ack-web-guide -->
 ```text
 Recorded services/web/README.md revision 2 (updated) by docs-agent
 Cleared invalidations: #1
+No document needs review. Commit memoria.lock with your change.
 ```
 
 The export did not change, so the root README does not become pending.

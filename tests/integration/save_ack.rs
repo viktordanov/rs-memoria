@@ -409,3 +409,155 @@ fn an_edit_to_any_section_guide_after_saving_refuses_acknowledgement() {
         assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
     }
 }
+
+/// The token that the human review view prints in its `ack` line.
+fn printed_token(project: &Project, document: &str) -> String {
+    let view = stdout(&project.run(&["review", document]));
+    let line = view
+        .lines()
+        .find(|line| line.contains("Record the result: memoria ack"))
+        .unwrap_or_else(|| panic!("no ack line: {view}"));
+    let start = line.find("mrv3.").expect("the line carries the token");
+    line[start..start + 21].to_string()
+}
+
+fn ack_with_token(project: &Project, document: &str, token: &str) -> (i32, Json) {
+    project.json(&[
+        "ack",
+        document,
+        "--token",
+        token,
+        "--reviewer",
+        "fixture",
+        "--note",
+        "The text still matches the changed source.",
+    ])
+}
+
+#[test]
+fn the_printed_token_acknowledges_without_a_saved_file() {
+    let project = Project::seed();
+    project.baseline();
+    let document = "src/execution/README.md";
+    project.append("src/execution/runner.rs", "// change\n");
+    let token = printed_token(&project, document);
+    // Anything that changes after the review refuses the token.
+    let state = project.state();
+    project.append("src/execution/runner.rs", "// later change\n");
+    let (code, value) = ack_with_token(&project, document, &token);
+    assert_eq!(code, 3);
+    assert_eq!(diagnostic_codes(&value), vec!["snapshot_changed"]);
+    assert_eq!(project.state(), state, "nothing was written");
+    // A fresh token records the review and names what is left.
+    let token = printed_token(&project, document);
+    let (code, value) = ack_with_token(&project, document, &token);
+    assert_eq!(code, 0);
+    assert_eq!(
+        get_u64(&value, &["data", "pending_documents"]),
+        project.pending().len() as u64
+    );
+    assert!(!project.pending().contains(&document.to_string()));
+    // The same token cannot be used twice.
+    let state = project.state();
+    let (code, value) = ack_with_token(&project, document, &token);
+    assert_eq!(code, 1);
+    assert_eq!(diagnostic_codes(&value), vec!["review_not_pending"]);
+    assert_eq!(project.state(), state);
+}
+
+#[test]
+fn a_token_does_not_cover_a_request_raised_after_the_review() {
+    let project = Project::seed();
+    project.baseline();
+    let document = "src/execution/README.md";
+    project.append("src/execution/runner.rs", "// change\n");
+    let token = printed_token(&project, document);
+    let request = format!("doc:{document}");
+    let reason = "Explain the retry limit after the decision.";
+    assert_eq!(
+        project
+            .json(&["invalidate", &request, "--reason", reason])
+            .0,
+        0
+    );
+    let (code, value) = ack_with_token(&project, document, &token);
+    assert_eq!(code, 3);
+    assert_eq!(diagnostic_codes(&value), vec!["snapshot_changed"]);
+}
+
+#[test]
+fn the_recorded_result_follows_the_bytes_and_not_the_flag() {
+    let project = Project::seed();
+    project.baseline();
+    let document = "src/execution/README.md";
+    let record = |project: &Project, extra: &[&str]| {
+        let token = printed_token(project, document);
+        let mut args = vec![
+            "ack",
+            document,
+            "--token",
+            &token,
+            "--reviewer",
+            "fixture",
+            "--note",
+            "The text matches the changed source.",
+        ];
+        args.extend_from_slice(extra);
+        let (code, value) = project.json(&args);
+        assert_eq!(code, 0);
+        get_str(&value, &["data", "result"]).to_string()
+    };
+    project.append("src/execution/runner.rs", "// one\n");
+    assert_eq!(record(&project, &["--result", "updated"]), "no-update");
+    project.append(document, "\nOne more fact.\n");
+    assert_eq!(record(&project, &["--result", "no-update"]), "updated");
+    project.append("src/execution/runner.rs", "// two\n");
+    assert_eq!(record(&project, &[]), "no-update");
+}
+
+#[test]
+fn a_rendered_import_leaves_the_result_to_the_reviewer() {
+    let project = Project::seed();
+    project.baseline();
+    let provider = "src/execution/README.md";
+    let consumer = "README.md";
+    let text = project.read_string(provider);
+    let marker = text
+        .lines()
+        .find(|line| line.starts_with("<!-- memoria:export"))
+        .expect("the provider has an export");
+    project.write(
+        provider,
+        text.replace(marker, &format!("{marker}\nOne new sentence.")),
+    );
+    project.ack_ok(provider);
+    assert_eq!(project.run(&["render"]).status.code(), Some(0));
+    for pending in project.pending() {
+        if pending != consumer {
+            project.ack_ok(&pending);
+        }
+    }
+    let token = printed_token(&project, consumer);
+    let (code, value) = project.json(&[
+        "ack",
+        consumer,
+        "--token",
+        &token,
+        "--reviewer",
+        "fixture",
+        "--result",
+        "no-update",
+        "--note",
+        "The new summary fits the text around it.",
+    ]);
+    assert_eq!(code, 0);
+    assert_eq!(get_str(&value, &["data", "result"]), "no-update");
+}
+
+#[test]
+fn ack_needs_a_token_or_a_packet() {
+    let project = Project::seed();
+    let output = project.run(&["ack", "README.md", "--note", "A note without a review."]);
+    assert_eq!(output.status.code(), Some(2));
+    assert!(stderr(&output).contains("--token"), "{}", stderr(&output));
+}

@@ -381,6 +381,20 @@ An output refusal returns `state_comparison_limit_exceeded` with exit 4.
 Every command in this table is read-only.
 None of them creates a lock, a temporary file, or a directory.
 
+A failing `check` prints one line for each pending document with what changed, then the next command:
+
+```text
+FAILED: 2 documents need review
+  billing/README.md · input changed: billing/tax.rs
+  README.md · input changed: billing/README.md · waiting on billing/README.md
+Review what your change affected before you push or hand over. Leave documents that were already pending before it, and say so.
+Next: memoria review billing/README.md
+```
+
+Structure errors and outdated imports keep their own diagnostics above that list.
+JSON holds the causes once, in `data.pending`, and the same step in `data.next_action`.
+`data.lock_committed` is `false` when `memoria.lock` differs from HEAD, and `null` without a commit to compare. A passing human check says it too, because CI reads only the committed lock.
+
 `status` also shows active invalidations, uncovered files, disconnected documents, and repository boundaries.
 Its `data` holds `documents`, `readmes`, `opted_in_documents`, `handoffs`, and `overlapping_sources`, and each document entry holds `document_kind`, `scope_files`, and `handoffs`.
 The human view starts with "Documents N: M READMEs, K opted-in documents; H handoffs; S sources covered by more than one document".
@@ -452,7 +466,7 @@ With no change, `groups` is empty and the human view prints "No reviewed documen
 
 The review plan reports the same count once.
 Its JSON `data.guidance_assessment` is `null`, or `{"changed_documents": n, "command": "memoria guidance --changed"}`.
-`memoria check` keeps its advisory `guidance_changed` hint in JSON and never fails for it.
+`memoria check` counts them in `data.guidance` and never fails for them. With `--verbose` it adds the advisory `guidance_changed` hint.
 
 To act on the assessment, request the review of each affected scope with `memoria invalidate`.
 A document left alone stays listed until its next acknowledgement records the current guidance digest.
@@ -1230,19 +1244,35 @@ The reason appears in status, the plan, and each affected review artifact.
 ### `memoria ack`
 
 ```sh
+memoria ack <DOCUMENT> --token <token> --reviewer <name> --note <text>
 memoria ack <DOCUMENT> --packet <file|-> [--token <token>] \
-  --reviewer <name> --result updated|no-update --note <text>
+  --reviewer <name> [--result updated|no-update] --note <text>
 memoria ack <DOCUMENT> --cover
 ```
 
-`--packet` accepts a review manifest or a full export, usually the file that
-`review --save` wrote. Both bind the same snapshot and carry the same token.
+`--token` takes the token that `memoria review <DOCUMENT>` printed. No file is
+needed: the token binds the complete snapshot, so `ack` rebuilds the current
+one and compares. If anything that the review covers changed since, it refuses
+with `snapshot_changed`, exit 3, and writes nothing.
 
-Without `--token`, the token comes from the decoded, integrity-checked
-artifact. With `--token`, the value must equal the artifact token
-(`token_mismatch`, exit 2). Either way, the complete token is recomputed from
-the repository under the write lock. The report adds `token_source`:
-`artifact` or `argument`.
+`--packet` is for a review that travels: another worktree, or a reader without
+the project. It accepts a review manifest or a full export, usually the file
+that `review --save` wrote. Both bind the same snapshot and carry the same
+token. A `--token` beside it must equal the artifact token (`token_mismatch`,
+exit 2). A full export also names the exact inputs that changed.
+
+Either way, the complete token is recomputed from the repository under the
+write lock. The report adds `token_source`: `artifact` or `argument`.
+
+`ack` records `updated` or `no-update` by comparing the document with its last
+review, so the record cannot contradict the file. `--result` counts only where
+the bytes do not answer it: for a first review, and when a rendered import
+changed, because the document's hash covers the imported text. Without the
+option, both are recorded as `updated`.
+
+After the record, `ack` prints how many documents still need a review and the
+next command. JSON holds them in `data.pending_documents` and
+`data.next_action`.
 
 The reviewer name permits 1–128 characters.
 An explicit `--reviewer` takes precedence over the optional `MEMORIA_REVIEWER` environment value.
@@ -1318,7 +1348,9 @@ Acknowledging one document never clears another, even one that covers the same s
 A review that already has a base commit is left unchanged, and the command reports `already_covered: true`.
 A document without a stored review causes `document_not_reviewed`, exit 1.
 
-The base commit is part of the prior review that the next review token binds. An artifact saved for the document before `--cover` therefore fails with a conflict and needs a fresh `memoria review`. A document is current right after its acknowledgement, so such an artifact is rare.
+The base commit is part of the prior review that the next review token binds. A token or an artifact from before `--cover` therefore fails with a conflict and needs a fresh `memoria review`. A document is current right after its acknowledgement, so that is rare.
+
+A document with a very large scope can stop its history check at the budget. `ack --verbose` says so and names this command. It is rarely needed, because the next review searches the same history again.
 
 Source evidence: [acknowledgement](../crates/memoria-application/src/usecases/ack.rs#L193), [render](../crates/memoria-application/src/usecases/render.rs#L114), and [invalidation](../crates/memoria-application/src/usecases/invalidate.rs#L50).
 
@@ -1485,7 +1517,7 @@ A hint about the document that `review` or `explain` names follows the same rule
 Mutation progress notes (`memoria: ack: …`, `memoria: invalidate: …`, and the others) go to stderr only with `--verbose`, in both formats.
 When JSON leaves hints out, the envelope counts them in `hints_omitted`, so a large project returns its state instead of repeating the same link advice in every response.
 A saved artifact never has that field.
-The `historical_coverage` hint of `memoria ack` always stays in JSON, because it reports what that command did.
+The `historical_coverage` hint of `memoria ack` and the `github_` hints of the workflow commands always stay in JSON, because they report what that command did.
 
 Argument errors honor an explicit JSON format request.
 They return `ok: false`, `data: null`, and a `usage_error` diagnostic with exit 2.

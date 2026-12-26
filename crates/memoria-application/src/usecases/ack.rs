@@ -17,12 +17,15 @@ use super::{acquire_lock, diff_changes, parse_document};
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AckArgs {
     pub document: String,
-    pub packet: PacketSource,
+    /// A saved artifact. Without it, `token` alone names the review.
+    pub packet: Option<PacketSource>,
     /// The token to check against the artifact. Without it, the token comes
     /// from the decoded, integrity-checked artifact itself.
     pub token: Option<String>,
     pub reviewer: String,
-    pub result: String,
+    /// The reviewer's own statement. It counts only where the bytes cannot
+    /// tell whether the author changed the document.
+    pub result: Option<String>,
     pub note: String,
 }
 
@@ -40,6 +43,9 @@ pub struct AckReport {
     /// every input. The human view prints how to finish it. JSON carries
     /// the same facts in the `historical_coverage` hint.
     pub coverage_stopped: Option<CoverageStopped>,
+    /// Documents that still need a review after this one.
+    pub pending_documents: u64,
+    pub next_action: Option<(String, String)>,
 }
 
 /// A history check that ran out of budget during `ack`.
@@ -74,6 +80,11 @@ impl AckReport {
                 })),
             )
             .bool("still_pending", !self.still_pending.is_empty())
+            .number("pending_documents", self.pending_documents)
+            .with(
+                "next_action",
+                super::plan::next_action_detail(self.next_action.as_ref()),
+            )
             .build()
     }
 }
@@ -298,6 +309,41 @@ fn counts_mismatch(
     ))
 }
 
+/// The review requirements of the current snapshot, when they carry `token`.
+///
+/// The token binds the complete inputs, context, and prior review, so an equal
+/// token proves the snapshot is the reviewed one. The caller still revalidates
+/// it under the lock and again before the write.
+fn current_artifact(
+    services: &Services<'_>,
+    document: &memoria_domain::DocumentId,
+    token: &str,
+) -> Result<ReviewArtifact, AppError> {
+    let snapshot = snapshot::build(services)?;
+    snapshot.require_valid()?;
+    super::prepare_review::readiness_error(&snapshot, document)?;
+    let requirements = super::requirements::build(services, &snapshot, document)?;
+    if requirements.token != token {
+        return Err(AppError::new(
+            ExitClass::Conflict,
+            Diagnostic::error(
+                "snapshot_changed",
+                format!(
+                    "{document} or something its review covers changed after that token was printed; run `memoria review {document}` again, read what changed, and use the new token"
+                ),
+            )
+            .at_path(document.as_str())
+            .with_details(
+                DetailMap::default()
+                    .text("reviewed_token", token)
+                    .text("current_token", requirements.token.clone())
+                    .build(),
+            ),
+        ));
+    }
+    Ok(ReviewArtifact::Manifest(Box::new(requirements)))
+}
+
 pub fn run(services: &Services<'_>, args: &AckArgs) -> Result<Outcome<AckReport>, AppError> {
     // 1. Argument validation without I/O.
     let document = parse_document(&args.document)?;
@@ -306,22 +352,39 @@ pub fn run(services: &Services<'_>, args: &AckArgs) -> Result<Outcome<AckReport>
     }
     let reviewer = ReviewerName::parse(&args.reviewer)
         .map_err(|err| AppError::usage("reviewer_invalid", err.to_string()))?;
-    let result = ReviewResult::parse(&args.result).ok_or_else(|| {
-        AppError::usage(
-            "result_invalid",
-            "--result must be `updated` or `no-update`",
-        )
-    })?;
+    let stated = args
+        .result
+        .as_deref()
+        .map(|raw| {
+            ReviewResult::parse(raw).ok_or_else(|| {
+                AppError::usage(
+                    "result_invalid",
+                    "--result must be `updated` or `no-update`",
+                )
+            })
+        })
+        .transpose()?;
     let note = ReviewNote::parse(&args.note)
         .map_err(|err| AppError::usage("note_invalid", err.to_string()))?;
 
-    // 2. Packet transport, decoding, and integrity before any lock.
-    let bytes = services
-        .packet_input
-        .read(&args.packet)
-        .map_err(packet_error)?;
-    let artifact = services.packets.decode(&bytes).map_err(packet_error)?;
-    drop(bytes);
+    // 2. Packet transport, decoding, and integrity before any lock. Without
+    // a packet, the token selects the review: the current snapshot must
+    // produce it, so nothing the reviewer read can have changed.
+    let artifact = match (&args.packet, &args.token) {
+        (Some(packet), _) => {
+            let bytes = services.packet_input.read(packet).map_err(packet_error)?;
+            services.packets.decode(&bytes).map_err(packet_error)?
+        }
+        (None, Some(token)) => current_artifact(services, &document, token)?,
+        (None, None) => {
+            return Err(AppError::usage(
+                "token_required",
+                format!(
+                    "give the token that `memoria review {document}` printed with --token, or a saved artifact with --packet"
+                ),
+            ));
+        }
+    };
     if let Some(packet) = artifact.full() {
         verify_packet(services, packet)?;
     }
@@ -457,6 +520,19 @@ pub fn run(services: &Services<'_>, args: &AckArgs) -> Result<Outcome<AckReport>
         .hash(&memoria_domain::canonical::encode_inputs(&current_manifest));
     let token_digest =
         validate_token_text(artifact.token()).map_err(|m| AppError::usage("token_invalid", m))?;
+    // The bytes answer whether the document changed since its last review, so
+    // the record never contradicts them. They cannot answer it for a first
+    // review, or when a rendered import changed: the hash covers its body too.
+    // There the reviewer's statement counts.
+    let result = match state.reviews.get(&document) {
+        Some(last) if last.manifest.document_hash == current_manifest.document_hash => {
+            ReviewResult::NoUpdate
+        }
+        Some(last) if last.manifest.imports() == current_manifest.imports() => {
+            ReviewResult::Updated
+        }
+        _ => stated.unwrap_or(ReviewResult::Updated),
+    };
     services.progress.note(&format!(
         "ack: {document} revision {} -> {} ({})",
         artifact.review_revision(),
@@ -596,6 +672,12 @@ pub fn run(services: &Services<'_>, args: &AckArgs) -> Result<Outcome<AckReport>
         .map_err(state_error)?;
     let mut diagnostics = snapshot.non_error_diagnostics();
     diagnostics.push(coverage.diagnostic());
+    // What is left, from the state just written. No file is read again.
+    let statuses = recheck
+        .graph
+        .as_ref()
+        .map(|graph| memoria_domain::schedule(graph, &state, &recheck.manifests))
+        .unwrap_or_default();
     let coverage_stopped =
         (coverage.commit.is_none() && coverage.budget_ended).then_some(CoverageStopped {
             verified: coverage.verified,
@@ -612,6 +694,8 @@ pub fn run(services: &Services<'_>, args: &AckArgs) -> Result<Outcome<AckReport>
             still_pending: outcome.still_pending,
             token_source: token_source.to_string(),
             coverage_stopped,
+            pending_documents: statuses.iter().filter(|status| status.pending()).count() as u64,
+            next_action: super::plan::next_action(&recheck, &statuses),
         },
         diagnostics,
     ))

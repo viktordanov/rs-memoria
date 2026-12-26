@@ -17,7 +17,7 @@ memoria review
 1. Every review
    - [The review cycle](#the-review-cycle)
    - [Review one document](#review-one-document), in five steps
-   - [Why an old artifact cannot approve new inputs](#why-an-old-artifact-cannot-approve-new-inputs)
+   - [Why an old review cannot approve new inputs](#why-an-old-review-cannot-approve-new-inputs)
 2. When something gets in the way
    - [Resolve a rejected acknowledgement](#resolve-a-rejected-acknowledgement)
    - [A change that several documents share](#scopes-handoffs-and-shared-reviews)
@@ -43,14 +43,16 @@ Each pending document gets its own review and its own acknowledgement.
 The cycle has five stages:
 
 1. `memoria review` selects the next document, in dependency order.
-2. `memoria review <DOCUMENT> --save <DIR>` saves the review artifact outside the project.
+2. `memoria review <DOCUMENT>` shows what changed, what to read, and a token for that exact snapshot.
 3. You or an agent reads the changes, the listed inputs, the guidance, and the whole document.
-4. After any edit, a fresh artifact reconciles the review with the final bytes.
-5. `memoria ack <DOCUMENT> --packet <FILE>` records the result against that exact snapshot.
+4. After any edit, the same review runs again, because the edit changed the token.
+5. `memoria ack <DOCUMENT> --token <TOKEN>` records the result against that exact snapshot.
 
-The artifact is the handoff.
+Review once, when the change is finished and before you push or hand over.
+A review after each edit reads the same files again, and the next edit replaces it.
+The review is the handoff.
 It names what changed, how each change relates to the document, and what the review still must read.
-Its token binds the acknowledgement to one snapshot, so an old artifact cannot approve new inputs.
+Its token binds the acknowledgement to one snapshot, so an old review cannot approve new inputs.
 `memoria check` passes when no document is pending and every import is current.
 <!-- /memoria:export -->
 
@@ -59,8 +61,8 @@ flowchart LR
     accTitle: A code change becomes a recorded documentation review.
     accDescr: The documents whose scope contains the changed file become pending. Memoria states each review, and an acknowledgement records one decision.
     change["A file changes"] --> pending["Each document whose scope contains it becomes pending"]
-    pending --> artifact["Memoria saves the review artifact"]
-    artifact --> decision["A person or an agent checks the explanation"]
+    pending --> review["Memoria shows the review and its token"]
+    review --> decision["A person or an agent checks the explanation"]
     decision --> ack["The acknowledgement records the result"]
 ```
 
@@ -70,7 +72,6 @@ Source evidence: [scope rules](../crates/memoria-domain/src/scope.rs) and [revie
 ## Review one document
 
 Take one document from the plan to a recorded acknowledgement in five steps.
-The commands use `jq` to read fields from JSON.
 
 ### 1. Select the next action
 
@@ -114,50 +115,39 @@ Run `memoria explain` again to see whether the rendered document requires review
 If the plan is empty, go to [finish the review cycle](#5-finish-the-review-cycle).
 Never acknowledge an empty plan.
 
-### 2. Save the artifact
+### 2. Open the review
 
-A review artifact is a file that states what one document's review must read.
-It names the changes and their relationships, the review mode, the suggested sections, the suggested reads, the guidance references, and the reasons for the review.
-The default artifact carries no file content. Ordinary file tools supply the reading.
+```sh
+memoria review "$memoria_document"
+memoria guidance "$memoria_document"
+```
 
-Create a directory outside the project, then save the artifact there:
+The review states what this document's review must read: the changes and their relationships, the review mode, the suggested sections, and the reasons.
+Its last line is the `ack` command with the token of this exact snapshot.
+Ordinary file tools supply the reading.
+
+A program reads the same facts with `--format json`.
+Save the review to a file only when it must travel, for example to [another worktree](#separate-git-worktrees) or to a reader without the project:
 
 ```sh
 memoria_dir=$(mktemp -d)
-memoria review "$memoria_document" --save "$memoria_dir" --format json > "$memoria_dir/receipt.json"
-memoria_artifact=$(jq -r '.data.path' "$memoria_dir/receipt.json")
+memoria review "$memoria_document" --full --save "$memoria_dir"
 ```
 
-The receipt names the saved file, its token, and the next `ack` command.
-The saved bytes are exactly the bytes that `--format json` prints for the same snapshot.
-`--save` refuses a directory inside the Git worktree, including an ignored one, because a saved artifact there could become a review input.
-
-For an offline reader, or for a machine that cannot open the project, save the complete export instead:
-
-```sh
-memoria review "$memoria_document" --full --save "$memoria_dir" --format json
-```
-
-The export carries every reviewed byte and the same token.
-`memoria packet view` reads its exact saved sections.
+`--full` includes every reviewed byte, and `memoria packet view` reads it. Without it, the file holds the review alone.
+`--save` refuses a directory inside the Git worktree, including an ignored one, because a saved review there could become a review input.
 
 ### 3. Examine the evidence and update the explanation
 
-Read the artifact fields in this order:
+Read the change first, then what the review asks for.
+The view shows the verified hunk from Git under each changed input: the exact lines between the reviewed bytes and the current bytes.
+In JSON, read the fields in this order:
 
 1. Read `data.guidance.references`, then run `memoria guidance` for the text.
 2. Read `data.covered_invalidations` for explicit review requests and their reasons.
 3. Read `data.changes` and each `relationship` for what changed and how it relates to the document.
 4. Read `data.review.mode` and `data.review.fallback_reasons` for the required reading.
 5. Read `data.inputs` and `data.review.sections` for the suggested reads. A section with a pattern lists only its changed matches in `sources`. Its `files` and `matched` give the authored tokens and the number of matches. Run `memoria status --explain <DOCUMENT>` to see every match.
-
-The human view shows the same facts, change first.
-Under each changed input, it shows the verified hunk from Git: the exact lines between the reviewed bytes and the current bytes.
-
-```sh
-memoria review "$memoria_document"
-memoria guidance "$memoria_document"
-```
 
 The default view shows at most 40 hunk lines for each change and 160 lines in total.
 If it cuts a hunk, its last line names `memoria review "$memoria_document" --details`, which shows all computed hunks in full. The evidence budget can omit hunks without a reason, even with `--details`.
@@ -185,15 +175,13 @@ If the explanation requires changes, edit its authored text.
 If shared text requires an update, run `memoria render "$memoria_document"`.
 Then run `memoria lint`.
 
-After edits, save a fresh artifact:
+After any edit, run the review again:
 
 ```sh
-memoria review "$memoria_document" --save "$memoria_dir" --format json > "$memoria_dir/fresh.json"
-memoria_artifact=$(jq -r '.data.path' "$memoria_dir/fresh.json")
+memoria review "$memoria_document"
 ```
 
-The document itself is a review input.
-The new artifact binds its final bytes.
+The document itself is a review input, so the edit changed the token.
 Compare the new requirements with your completed inspection, and read what is new.
 A fresh token completes nothing by itself.
 
@@ -203,9 +191,8 @@ An acknowledgement records who reviewed one document and why its explanation is 
 A revision is the counter that increases after each successful acknowledgement for that document.
 An invalidation is an explicit review request with a recorded reason.
 
-The saved artifact carries its token.
-`ack` reads the token from the artifact, and then recomputes the complete token from the repository.
-Pass `--token` only to check the artifact against a token that you kept.
+`ack` takes the token that the review printed, and recomputes it from the repository.
+If anything that the review covers changed since, it refuses the token and writes nothing.
 
 An explicit `--reviewer` takes precedence over the optional `MEMORIA_REVIEWER` environment value.
 Without either label, acknowledgement reports `reviewer_required` with exit 2.
@@ -220,22 +207,19 @@ The [command reference](cli.md#memoria-ack) lists all rejected phrases.
 Record the review:
 
 ```sh
-memoria ack "$memoria_document" --packet "$memoria_artifact" \
-  --reviewer "your-name" --result updated \
+memoria ack "$memoria_document" --token <token> --reviewer "your-name" \
   --note "The document explains the reviewed ownership and error paths."
 ```
 
-If no document edit was necessary, use `--result no-update`.
+`ack` compares the document with its last review and records `updated` or `no-update`.
+Add `--result no-update` when only a rendered import changed, because Memoria cannot tell that copy from your own edit.
+Then it prints how many documents are left and the next command.
 A successful acknowledgement saves the review and increases this document's revision by one.
-It clears only the invalidations that the artifact covered for this document.
+It clears only the invalidations that the review showed for this document.
 It never clears another document, even one that covers the same sources.
 
 The command rejects changed inputs or a conflicting revision instead of recording an outdated review.
 The [rejection table](#resolve-a-rejected-acknowledgement) gives the next action for each common error.
-
-A document with a very large scope can print `History check stopped at its limit` after a successful acknowledgement.
-The review is saved, but no base commit was recorded, so a later review of this document can fall back to a full baseline.
-Run the `memoria ack <DOCUMENT> --cover` command that the message prints, after the reviewed bytes are committed. It records the base commit and changes nothing else.
 
 ### 5. Finish the review cycle
 
@@ -248,6 +232,7 @@ Navigation warnings and hints do not make it fail.
 3. If the plan reports a guidance change, [assess it](#assess-a-guidance-change).
 4. After the plan is empty, run `memoria lint`.
 5. Run `memoria check`.
+6. Commit `memoria.lock` with the change it belongs to. CI reads only the committed file.
 
 A successful check returns exit 0.
 A guidance change never makes the check fail.
@@ -267,10 +252,10 @@ Adding or removing a handoff link changes the parent's scope, so the parent beco
 For example, the [maintainer guide](ledger/README.md) takes responsibility for this repository's project rules.
 Updating those rules requires a review of that guide. Recording progress in the ledger does not.
 
-## Why an old artifact cannot approve new inputs
+## Why an old review cannot approve new inputs
 
-An acknowledgement rebuilds everything that the saved artifact bound, and compares it before it saves anything.
-So an artifact saved before a change can never approve that change: the comparison fails, and you save a fresh artifact and reconcile.
+An acknowledgement rebuilds everything that the token bound, and compares it before it saves anything.
+So a review from before a change can never approve that change: the comparison fails, and you run the review again and read what is new.
 
 ```mermaid
 sequenceDiagram
@@ -280,12 +265,12 @@ sequenceDiagram
     participant Memoria
     participant Repository
     participant State as Review state
-    Reviewer->>Memoria: review DOCUMENT --save DIR
+    Reviewer->>Memoria: review DOCUMENT
     Memoria->>Repository: Read the document, its scope, and its imports
-    Memoria-->>Reviewer: Saved artifact and token
-    Note over Reviewer,Memoria: After edits, save a fresh artifact and reconcile
-    Reviewer->>Memoria: ack with the saved artifact
-    Memoria->>Memoria: Validate the artifact digest and token grammar
+    Memoria-->>Reviewer: What changed, what to read, and a token
+    Note over Reviewer,Memoria: After an edit, run the review again for a new token
+    Reviewer->>Memoria: ack with the token
+    Memoria->>Memoria: Validate the token grammar
     Memoria->>Repository: Rebuild inputs, handoffs, and context under the write lock
     Memoria->>Memoria: Compare revision, providers, and the recomputed token
     alt Inputs, handoffs, or revision changed, or a provider is pending
@@ -309,7 +294,7 @@ Source evidence: [review requirements](../crates/memoria-application/src/usecase
 ## Review documents in parallel
 
 Several reviewers can work at the same time in one checkout.
-Each artifact binds only its own document: its inputs, its previous review, and its context.
+Each token binds only its own document: its inputs, its previous review, and its context.
 Another reviewer's acknowledgement of a different document does not change that binding.
 
 The work splits into two roles:
@@ -317,17 +302,17 @@ The work splits into two roles:
 | Role | Does |
 | --- | --- |
 | Coordinator | Runs `memoria review --format json`. Gives each reviewer a different document from `data.tasks` with `ready: true`. Runs `render`, the guidance assessment, and the final `check`. |
-| Reviewer | Saves the artifact for its own document, reviews it, and runs `memoria ack`. It does not select other work and does not run the final check. |
+| Reviewer | Reviews its own document and runs `memoria ack`. It does not select other work and does not run the final check. |
 
 A reviewer follows these rules:
 
 1. Review only the assigned document.
-2. If `ack` reports `state_busy`, run the same `ack` again. The artifact stays valid.
-3. If `ack` reports `snapshot_changed`, `guidance_changed`, or `revision_conflict`, save a fresh artifact and reconcile.
+2. If `ack` reports `state_busy`, run the same `ack` again. The token stays valid.
+3. If `ack` reports `snapshot_changed`, `guidance_changed`, or `revision_conflict`, run the review again and read what is new.
 4. If `review` reports `dependencies_pending`, return the document to the coordinator.
 
 Real dependencies still stop work.
-A changed source that two documents cover refuses both older artifacts.
+A changed source that two documents cover refuses both older tokens.
 A consumer cannot start until its provider is acknowledged and its import is rendered.
 Two reviewers of one document get `revision_conflict` for the second acknowledgement, so no record is lost.
 
@@ -479,11 +464,11 @@ These errors leave the previous saved review in place:
 
 | Diagnostic | Meaning | Next action |
 | --- | --- | --- |
-| `snapshot_changed` | A bound component changed. | Examine `details.changed`, then save a fresh artifact and reconcile. |
-| `revision_conflict` | Another acknowledgement advanced the document revision. | Save a fresh artifact. |
+| `snapshot_changed` | A bound component changed. | Run the review again and read what is new. |
+| `revision_conflict` | Another acknowledgement advanced the document revision. | Run the review again. |
 | `dependencies_pending` | A provider prevents this review. | Process the provider from the plan. |
-| `guidance_changed` | The documentation guidance changed after the review. | Read the new guidance, then save a fresh artifact. |
-| `state_busy` | Another command kept the write lock for the whole wait. | Run the same command again. Keep the artifact. |
+| `guidance_changed` | The documentation guidance changed after the review. | Read the new guidance, then run the review again. |
+| `state_busy` | Another command kept the write lock for the whole wait. | Run the same command again. The token stays valid. |
 | `packet_integrity_failed` | The artifact differs from its integrity digest. | Save the artifact again through the CLI. |
 | `packet_schema_invalid` | The file is an old or foreign artifact, or a save receipt. | Pass the saved artifact from this release. |
 | `note_invalid` | The note does not satisfy the text rules. | Write a specific note with at least three words. |

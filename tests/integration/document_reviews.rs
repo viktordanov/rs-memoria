@@ -145,11 +145,11 @@ fn every_relationship_kind_appears_where_it_should() {
     assert_eq!(get_str(&co[0], &["document"]), "legacy/README.md");
     assert_eq!(get_str(&co[0], &["document_kind"]), "readme");
     assert_eq!(get_str(&co[0], &["status"]), "pending");
-    // A policy change is the selection-policy relationship.
+    // A rule edit is the selection-policy relationship. Alone it asks for no
+    // review, so another change makes the document pending.
     let project = Project::worked_example();
     project.write(".gitignore", "*.tmp\n");
-    // The rule reaches every document; the provider comes first.
-    project.ack_ok("docs/guide.md");
+    project.append("README.md", "\nOne more line.\n");
     let (code, manifest) = project.json(&["review", "README.md"]);
     assert_eq!(code, 0, "{manifest:?}");
     let Json::Array(changes) = get(&manifest, &["data", "changes"]) else {

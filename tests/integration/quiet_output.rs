@@ -245,9 +245,62 @@ fn failures_stay_visible_without_verbose() {
     project.append("a/lib.rs", "// change\n");
     let output = project.run(&["check"]);
     assert_eq!(output.status.code(), Some(1));
-    let err = stderr(&output);
-    assert!(err.contains("error [review_pending]"), "{err}");
-    assert!(!err.contains("hint ["), "{err}");
+    assert_eq!(stderr(&output), "");
+    let out = stdout(&output);
+    assert!(out.starts_with("FAILED: "), "{out}");
+    assert!(
+        out.contains("a/README.md · input changed: a/lib.rs"),
+        "{out}"
+    );
+}
+
+#[test]
+fn a_failing_check_names_each_document_once_and_ends_with_the_next_command() {
+    let project = provider_consumer();
+    project.write("b/lib.rs", "// new source\n");
+    project.write("c/lib.rs", "// new source\n");
+    let output = project.run(&["check"]);
+    assert_eq!(output.status.code(), Some(1));
+    let shown = format!("{}{}", stderr(&output), stdout(&output));
+    let pending = project.pending();
+    assert!(pending.len() >= 2, "{pending:?}");
+    for document in &pending {
+        let line = format!("  {document} · ");
+        assert_eq!(shown.matches(&line).count(), 1, "{document}: {shown}");
+    }
+    assert!(!shown.contains("before_hash"), "{shown}");
+    let (kind, document) = project.next_action().unwrap();
+    assert_eq!(
+        shown.lines().last().unwrap(),
+        format!("Next: memoria {kind} {document}")
+    );
+    // JSON states the causes once, in `data.pending`.
+    let (_, value) = project.json(&["check"]);
+    assert_eq!(
+        get_str(&value, &["data", "next_action", "document"]),
+        document
+    );
+    let Json::Array(diagnostics) = get(&value, &["diagnostics"]) else {
+        panic!()
+    };
+    for diagnostic in diagnostics {
+        assert!(!has_key(get(diagnostic, &["details"]), "causes"));
+    }
+}
+
+#[test]
+fn a_passing_check_says_when_the_lock_is_not_committed() {
+    let project = hinted();
+    let line = "memoria.lock is not committed";
+    assert!(!stdout(&project.run(&["check"])).contains(line));
+    project.append("a/lib.rs", "// change\n");
+    project.commit_all("a change without its review");
+    project.ack_ok("a/README.md");
+    let output = project.run(&["check"]);
+    assert_eq!(output.status.code(), Some(0));
+    assert!(stdout(&output).contains(line), "{}", stdout(&output));
+    project.commit_all("the review");
+    assert!(!stdout(&project.run(&["check"])).contains(line));
 }
 
 #[test]

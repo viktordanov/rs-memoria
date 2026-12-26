@@ -75,9 +75,11 @@ fn published_diagnostics(cli: &Cli, diagnostics: &[Diagnostic]) -> Vec<Diagnosti
         .filter(|diagnostic| {
             diagnostic.severity != Severity::Hint
                 || show_hints
-                // Facts about this very `ack`, in no other JSON field.
-                || diagnostic.code == "historical_coverage"
-                    && cli.format == Format::Json
+                // Facts about this very command, in no other JSON field: what
+                // an `ack` verified, and what a workflow preview did not.
+                || cli.format == Format::Json
+                    && (diagnostic.code == "historical_coverage"
+                        || diagnostic.code.starts_with("github_"))
         })
         .cloned()
         .collect()
@@ -574,16 +576,17 @@ fn run(cli: &Cli) -> Result<CommandOutput, AppError> {
             Ok(output(outcome, data, human))
         }
         Command::Ack(args) => {
-            // Clap requires these three unless `--cover` is given.
-            let (Some(packet), Some(result), Some(note)) = (&args.packet, &args.result, &args.note)
-            else {
-                unreachable!("clap requires --packet, --result, and --note without --cover");
+            // Clap requires the note unless `--cover` is given.
+            let Some(note) = &args.note else {
+                unreachable!("clap requires --note without --cover");
             };
-            let packet = if packet == "-" {
-                PacketSource::Stdin
-            } else {
-                PacketSource::File(packet.clone())
-            };
+            let packet = args.packet.as_ref().map(|packet| {
+                if packet == "-" {
+                    PacketSource::Stdin
+                } else {
+                    PacketSource::File(packet.clone())
+                }
+            });
             let request = usecases::ack::AckArgs {
                 document: args.document.clone(),
                 packet,
@@ -592,11 +595,14 @@ fn run(cli: &Cli) -> Result<CommandOutput, AppError> {
                     args.reviewer.as_deref(),
                     std::env::var_os("MEMORIA_REVIEWER"),
                 )?,
-                result: result.clone(),
+                result: args.result.clone(),
                 note: note.clone(),
             };
             let outcome = usecases::ack::run(&services, &request)?;
-            let (data, human) = (outcome.data.to_detail(), text::ack(&outcome.data));
+            let (data, human) = (
+                outcome.data.to_detail(),
+                text::ack(&outcome.data, cli.verbose),
+            );
             Ok(output(outcome, data, human))
         }
         Command::Invalidate { scope, reason } => {
@@ -1467,7 +1473,16 @@ fn main() -> ExitCode {
             };
             (0, payload)
         }
-        Err(error) => {
+        Err(mut error) => {
+            // A failing `check` prints its own short list with the next step,
+            // so the same documents are not repeated as separate errors.
+            let failed_check = (matches!(cli.command, Command::Check)
+                && cli.format == Format::Human)
+                .then(|| text::check_failed(&error.data))
+                .flatten();
+            if failed_check.is_some() {
+                error.diagnostics.retain(|d| d.code != "review_pending");
+            }
             let payload = match cli.format {
                 Format::Json => {
                     json_response(&cli, command_name, false, &error.data, &error.diagnostics)
@@ -1482,10 +1497,12 @@ fn main() -> ExitCode {
                         ))
                     );
                     out_painter
-                        .paint(&format!(
-                            "memoria {command_name} failed with exit status {}\n",
-                            error.class.code()
-                        ))
+                        .paint(&failed_check.unwrap_or_else(|| {
+                            format!(
+                                "memoria {command_name} failed with exit status {}\n",
+                                error.class.code()
+                            )
+                        }))
                         .into_bytes()
                 }
             };

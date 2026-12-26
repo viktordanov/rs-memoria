@@ -39,45 +39,6 @@ fn central_docs(guide: Option<&str>) -> Project {
     project
 }
 
-/// The one artifact saved for `document` in the project's packet directory.
-fn saved(project: &Project, document: &str) -> String {
-    let prefix = format!("memoria-manifest-{}-", document.replace('/', "_"));
-    let names: Vec<String> = fs::read_dir(project.packets.path())
-        .unwrap()
-        .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
-        .filter(|name| name.starts_with(&prefix))
-        .collect();
-    assert_eq!(names.len(), 1, "{prefix}: {names:?}");
-    project
-        .packets
-        .path()
-        .join(&names[0])
-        .to_str()
-        .unwrap()
-        .to_string()
-}
-
-fn ack(project: &Project, document: &str, result: &str, note: &str) -> String {
-    let packet = saved(project, document);
-    let text = cookbook_run(
-        project,
-        &[
-            "ack",
-            document,
-            "--packet",
-            &packet,
-            "--reviewer",
-            "docs-agent",
-            "--result",
-            result,
-            "--note",
-            note,
-        ],
-    );
-    fs::remove_file(packet).unwrap();
-    text
-}
-
 #[test]
 fn the_central_docs_cookbook_matches_a_real_run() {
     let page = fs::read_to_string(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(PAGE))
@@ -125,7 +86,6 @@ fn the_central_docs_cookbook_matches_a_real_run() {
 
     // Scenario 2: the guide imports the summary of the auth README.
     let project = central_docs(None);
-    let save = project.packets.path().to_str().unwrap().to_string();
     for path in [
         "memoria.toml",
         "README.md",
@@ -155,15 +115,9 @@ fn the_central_docs_cookbook_matches_a_real_run() {
     );
     captured.push(("refactor-plan", cookbook_run(&project, &["review"])));
     assert_eq!(project.pending(), vec!["src/auth/README.md"]);
-    cookbook_run(&project, &["review", "src/auth/README.md", "--save", &save]);
     captured.push((
         "refactor-ack",
-        ack(
-            &project,
-            "src/auth/README.md",
-            "no-update",
-            "The new is_locked function uses the same limit of 5 attempts, so the summary stays true.",
-        ),
+        cookbook_review_and_ack(&project, "src/auth/README.md", "The new is_locked function uses the same limit of 5 attempts, so the summary stays true.").1,
     ));
     captured.push(("refactor-done", cookbook_run(&project, &["review"])));
     assert!(project.pending().is_empty());
@@ -196,19 +150,13 @@ fn the_central_docs_cookbook_matches_a_real_run() {
         "guide-waits",
         cookbook_run(&project, &["review", "docs/guide.md"]),
     ));
-    captured.push((
-        "save-auth",
-        cookbook_run(&project, &["review", "src/auth/README.md", "--save", &save]),
-    ));
-    captured.push((
-        "ack-auth",
-        ack(
-            &project,
-            "src/auth/README.md",
-            "updated",
-            "Sessions now end after 15 minutes, and the summary states the new limit.",
-        ),
-    ));
+    let (review, ack) = cookbook_review_and_ack(
+        &project,
+        "src/auth/README.md",
+        "Sessions now end after 15 minutes, and the summary states the new limit.",
+    );
+    captured.push(("final-auth", review));
+    captured.push(("ack-auth", ack));
     captured.push(("render-plan", cookbook_run(&project, &["review"])));
     captured.push(("render", cookbook_run(&project, &["render"])));
     assert!(
@@ -216,19 +164,14 @@ fn the_central_docs_cookbook_matches_a_real_run() {
             .read_string("docs/guide.md")
             .contains("A session ends after 15 minutes without activity.")
     );
-    captured.push((
-        "save-guide",
-        cookbook_run(&project, &["review", "docs/guide.md", "--save", &save]),
-    ));
-    captured.push((
-        "ack-guide",
-        ack(
-            &project,
-            "docs/guide.md",
-            "no-update",
-            "The imported summary states 15 minutes, and the prose around it names no time limit.",
-        ),
-    ));
+    let (review, ack) = cookbook_review_and_ack_with(
+        &project,
+        "docs/guide.md",
+        "The imported summary states 15 minutes, and the prose around it names no time limit.",
+        &["--result", "no-update"],
+    );
+    captured.push(("final-guide", review));
+    captured.push(("ack-guide", ack));
     captured.push(("check", cookbook_run(&project, &["check"])));
     project.commit_all("fifteen minutes");
 

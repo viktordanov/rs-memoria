@@ -57,7 +57,7 @@ Each row is a reason to arrive. The [cookbooks](docs/cookbooks/README.md) show e
 | --- | --- | --- |
 | Find every explanation that a feature change touches | Makes each document whose scope holds a changed file pending, in review order. | [Review workflow](docs/workflow.md) |
 | Block a merge until the documentation reviews are done | Fails `memoria check` in CI while a review is pending. | [GitHub Actions](docs/github-actions.md) |
-| Give an agent one bounded review handoff | Saves what changed, what to read, and which guidance applies in one artifact. The agent skill teaches the procedure. | [Agent integrations](docs/agents.md) |
+| Give an agent one bounded review handoff | Shows what changed, what to read, and which guidance applies in one view. The agent skill teaches the procedure. | [Agent integrations](docs/agents.md) |
 | Keep `AGENTS.md` and `CLAUDE.md` current | Tracks each file, and adds shared writing rules to the review of each section that names them. | [Agent instructions cookbook](docs/cookbooks/agent-instructions/README.md) |
 | Repeat one summary in several documents | Copies an export into each import with `memoria render`, and schedules the provider's review first. | [Concepts](docs/concepts.md) |
 | Review documents after a decision that changed no file | Records a review request with your reason. | [Review workflow](docs/workflow.md) |
@@ -185,26 +185,24 @@ How to read:
   Guidance: memoria guidance billing/design.md
 Next:
   1. Read the whole document and the listed inputs; edit billing/design.md if it is wrong.
-  2. After any edit, save a fresh artifact: dir=$(mktemp -d); memoria review billing/design.md --save "$dir"
-  3. Record the result: memoria ack billing/design.md --packet <saved file> --reviewer <you> --result <updated|no-update> --note "<why>"
+  2. After any edit, run this review again: the edit changes the token.
+  3. Record the result: memoria ack billing/design.md --token mrv3.<token> --reviewer <your name> --note "<why>"
 ```
 
 This page shows the hunk as a diff. The CLI prints the same lines indented under the change that they belong to.
 
-After the reviewer fixes the tax section, a fresh artifact records the result against the exact bytes that they read:
+After the reviewer fixes the tax section, the same review prints a new token, and `ack` records the result against the exact bytes that they read:
 
 ```sh
-dir=$(mktemp -d)
-memoria review billing/design.md --save "$dir"
-memoria ack billing/design.md --packet "$dir"/memoria-manifest-billing_design.md-*.json \
-  --reviewer docs-agent --result updated \
+memoria ack billing/design.md --token mrv3.<token> --reviewer docs-agent \
   --note "The tax section now says that VAT rounds to the nearest cent, half up."
 ```
 
-`--save` prints the saved path and the exact `ack` command. The acknowledgement prints one line:
+The acknowledgement prints the record and the next command:
 
 ```text
 Recorded billing/design.md revision 3 (updated) by docs-agent
+2 documents left. Next: memoria review billing/README.md
 ```
 
 The cookbook's test runs these commands and compares each output with its page. The commands you use most:
@@ -216,7 +214,7 @@ The cookbook's test runs these commands and compares each output with its page. 
 | See why one file or document is covered, and by what | `memoria status --explain <PATH>` |
 | Get the review plan and the next command | `memoria review` |
 | Read one review and its guidance | `memoria review <DOCUMENT>`, `memoria guidance <DOCUMENT>` |
-| Save an artifact, then record the result | `memoria review <DOCUMENT> --save <DIR>`, then `memoria ack <DOCUMENT> --packet <FILE> ...` |
+| Record the result with the token that the review printed | `memoria ack <DOCUMENT> --token <TOKEN> --reviewer <NAME> --note "..."` |
 | Refresh imported summaries | `memoria render` |
 | Request a review with a reason | `memoria invalidate doc:<DOCUMENT> --reason "..."` |
 | Validate structure, or gate CI | `memoria lint`, `memoria check` |
@@ -251,25 +249,19 @@ memoria review README.md
 
 The review view starts with what changed since the last review and how each change relates to the document, with available verified hunks under changed inputs. The evidence budget can omit hunks without a reason, even with `--details`. Then the view lists what you still have to read, and why. You read those paths with `cat`, `sed`, your editor — whatever you already use. Memoria does not try to become your file viewer.
 
-Compare the document with what you read, and update the prose where it no longer matches. Then run `memoria lint`, save a **fresh** artifact outside the repository, and acknowledge that exact snapshot:
+Compare the document with what you read, and update the prose where it no longer matches. Then run the review again and acknowledge that exact snapshot with the token it prints:
 
 ```sh
-memoria lint
-memoria_dir=$(mktemp -d)
-memoria review README.md --save "$memoria_dir"
-
-memoria ack README.md \
-  --packet "$memoria_dir"/memoria-manifest-README.md-*.json \
-  --reviewer "Your name" \
-  --result updated \
+memoria review README.md
+memoria ack README.md --token <token> --reviewer "Your name" \
   --note "The README now describes the reviewed inputs."
 
 memoria check
 ```
 
-`--save` prints the saved path and the exact `ack` command. The artifact carries its own token, so `ack` needs no `--token`. Use `--result no-update` when you read the evidence and the document was already right. Either way, the acknowledgement makes that one document current and advances its revision. It records that you looked; it never claims Memoria understood the prose.
+The acknowledgement makes that one document current, records whether its text changed, and prints what is left. It records that you looked; it never claims Memoria understood the prose. Commit `memoria.lock` with your change, because CI reads only the committed file.
 
-The fresh-artifact step matters. If anything changed after the review — a source file, a handoff, the guidance, an imported summary, even a provider's own context — Memoria rejects the acknowledgement rather than approving inputs nobody read. The [review workflow](docs/workflow.md) walks through the whole procedure.
+The second review matters. If anything changed after the review — a source file, a handoff, the guidance, an imported summary, even a provider's own context — Memoria refuses the token rather than approving inputs nobody read. The [review workflow](docs/workflow.md) walks through the whole procedure.
 
 ## The review cycle
 
@@ -284,14 +276,16 @@ Each pending document gets its own review and its own acknowledgement.
 The cycle has five stages:
 
 1. `memoria review` selects the next document, in dependency order.
-2. `memoria review <DOCUMENT> --save <DIR>` saves the review artifact outside the project.
+2. `memoria review <DOCUMENT>` shows what changed, what to read, and a token for that exact snapshot.
 3. You or an agent reads the changes, the listed inputs, the guidance, and the whole document.
-4. After any edit, a fresh artifact reconciles the review with the final bytes.
-5. `memoria ack <DOCUMENT> --packet <FILE>` records the result against that exact snapshot.
+4. After any edit, the same review runs again, because the edit changed the token.
+5. `memoria ack <DOCUMENT> --token <TOKEN>` records the result against that exact snapshot.
 
-The artifact is the handoff.
+Review once, when the change is finished and before you push or hand over.
+A review after each edit reads the same files again, and the next edit replaces it.
+The review is the handoff.
 It names what changed, how each change relates to the document, and what the review still must read.
-Its token binds the acknowledgement to one snapshot, so an old artifact cannot approve new inputs.
+Its token binds the acknowledgement to one snapshot, so an old review cannot approve new inputs.
 `memoria check` passes when no document is pending and every import is current.
 <!-- /memoria:import -->
 
@@ -366,7 +360,7 @@ memoria packet view "$dir"/memoria-full-README.md-*.json --section content
 
 ### Review in parallel
 
-Each artifact binds only its own document, so one acknowledgement never forces another reviewer to start again unless it changed something that reviewer read. A coordinator hands out the documents that are ready:
+Each token binds only its own document, so one acknowledgement never forces another reviewer to start again unless it changed something that reviewer read. A coordinator hands out the documents that are ready:
 
 ```sh
 memoria review --format json | jq -r '.data.tasks[] | select(.ready) | .document'

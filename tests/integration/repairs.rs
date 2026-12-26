@@ -891,7 +891,7 @@ fn usage_errors_honor_requested_json_output() {
     let output = project.run(&["ack", "README.md"]);
     assert_eq!(output.status.code(), Some(2));
     assert!(stdout(&output).is_empty());
-    assert!(stderr(&output).contains("--packet"));
+    assert!(stderr(&output).contains("--token"));
     assert_eq!(
         project.run(&["--help", "--format", "json"]).status.code(),
         Some(0)

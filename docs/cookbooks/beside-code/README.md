@@ -326,8 +326,8 @@ How to read:
   Guidance: memoria guidance billing/design.md
 Next:
   1. Read the whole document and the listed inputs, then the rest of the scope; edit billing/design.md if it is wrong.
-  2. After any edit, save a fresh artifact: dir=$(mktemp -d); memoria review billing/design.md --save "$dir"
-  3. Record the result: memoria ack billing/design.md --packet <saved file> --reviewer <you> --result <updated|no-update> --note "<why>"
+  2. After any edit, run this review again: the edit changes the token.
+  3. Record the result: memoria ack billing/design.md --token mrv3.<token> --reviewer <your name> --note "<why>"
 ```
 
 `billing/notes.md` left the scope of `billing/design.md`. The cause is `document_classification_changed`, and the review is a full baseline. The same applies to `billing/README.md`.
@@ -348,7 +348,7 @@ How to read:
 
 A first review always reads the complete scope.
 
-4. Review all three documents. Acknowledge each one with its own fresh artifact, as in the next scenario.
+4. Review all three documents. Acknowledge each one with its own token, as in the next scenario.
 
 ## A code change reaches every page of its folder
 
@@ -416,8 +416,8 @@ How to read:
   Guidance: memoria guidance billing/design.md
 Next:
   1. Read the whole document and the listed inputs; edit billing/design.md if it is wrong.
-  2. After any edit, save a fresh artifact: dir=$(mktemp -d); memoria review billing/design.md --save "$dir"
-  3. Record the result: memoria ack billing/design.md --packet <saved file> --reviewer <you> --result <updated|no-update> --note "<why>"
+  2. After any edit, run this review again: the edit changes the token.
+  3. Record the result: memoria ack billing/design.md --token mrv3.<token> --reviewer <your name> --note "<why>"
 ```
 
 The review is a `focused candidate`. It suggests the `tax` section, because that section maps `billing/tax.rs`.
@@ -430,9 +430,9 @@ The review is a `focused candidate`. It suggests the `tax` section, because that
 +The tax rounds to the nearest cent. A half cent rounds up.
 ```
 
-3. Save a fresh artifact outside the project. Run `dir=$(mktemp -d)`, then `memoria review billing/design.md --save "$dir"`:
+3. Run `memoria review billing/design.md` again, because the edit changed the token:
 
-<!-- cookbook-output: save-design -->
+<!-- cookbook-output: final-design -->
 ```text
 Review billing/design.md — opted-in document, pending since revision 2
 Scope: 2 sources in billing/ and below
@@ -470,28 +470,26 @@ How to read:
   Guidance: memoria guidance billing/design.md
 Next:
   1. Read the whole document and the listed inputs; edit billing/design.md if it is wrong.
-  2. After any edit, save a fresh artifact: dir=$(mktemp -d); memoria review billing/design.md --save "$dir"
-  3. Record the result: memoria ack billing/design.md --packet <saved file> --reviewer <you> --result <updated|no-update> --note "<why>"
-Saved: $dir/memoria-manifest-billing_design.md-<id>.json
-Acknowledge after your review: memoria ack billing/design.md --packet $dir/memoria-manifest-billing_design.md-<id>.json --reviewer <REVIEWER> --result <updated|no-update> --note <NOTE>
+  2. After any edit, run this review again: the edit changes the token.
+  3. Record the result: memoria ack billing/design.md --token mrv3.<token> --reviewer <your name> --note "<why>"
 ```
 
 4. Record the result with an explicit reviewer and a note that states the fact you checked:
 
 ```sh
-memoria ack billing/design.md --packet "$dir"/memoria-manifest-billing_design.md-<id>.json \
-  --reviewer docs-agent --result updated \
+memoria ack billing/design.md --token mrv3.<token> --reviewer docs-agent \
   --note "The tax section now says that VAT rounds to the nearest cent, half up."
 ```
 
 <!-- cookbook-output: ack-design -->
 ```text
 Recorded billing/design.md revision 3 (updated) by docs-agent
+2 documents left. Next: memoria review billing/README.md
 ```
 
 ### Review billing/README.md and billing/notes.md
 
-Each document gets its own review, its own artifact, and its own acknowledgement. An artifact of `billing/design.md` never acknowledges another document.
+Each document gets its own review, its own token, and its own acknowledgement. The token of `billing/design.md` never acknowledges another document.
 
 `billing/README.md` has no sections, so nothing narrows its review. Run `memoria review billing/README.md`. The `How to read` part of the output is:
 
@@ -509,7 +507,7 @@ How to read:
 ```
 
 The cause is `unmapped_change`: no section of this document maps `billing/tax.rs`. `billing/notes.md` gets the same full baseline, because its only section maps `invoice.rs`.
-Neither page says how tax rounds. Review each one, save a fresh artifact, and record `--result no-update` with a note that says so.
+Neither page says how tax rounds. Review each one, and acknowledge it with a note that says so.
 
 ## A mapped file is renamed
 
@@ -568,9 +566,9 @@ One invalid mapping withdraws the advice of the whole page, so the `settings` se
 Documents 6 (3 README(s)): 0 error(s), 0 warning(s), 0 hint(s)
 ```
 
-5. Save a fresh artifact of `deploy/runbook.md`. The `How to read` part of the output is:
+5. Run `memoria review deploy/runbook.md` again. The `How to read` part of the output is:
 
-<!-- cookbook-output: save-runbook-fixed -->
+<!-- cookbook-output: final-runbook-fixed -->
 ```text
 How to read:
   Mode: full baseline. Review the whole document against its complete current scope, not only the changes.
@@ -632,8 +630,8 @@ How to read:
   Guidance: memoria guidance deploy/runbook.md
 Next:
   1. Read the whole document and the listed inputs, then the rest of the scope; edit deploy/runbook.md if it is wrong.
-  2. After any edit, save a fresh artifact: dir=$(mktemp -d); memoria review deploy/runbook.md --save "$dir"
-  3. Record the result: memoria ack deploy/runbook.md --packet <saved file> --reviewer <you> --result <updated|no-update> --note "<why>"
+  2. After any edit, run this review again: the edit changes the token.
+  3. Record the result: memoria ack deploy/runbook.md --token mrv3.<token> --reviewer <your name> --note "<why>"
 ```
 
 The `release` pattern `*.sh` already matches the new script, so the change line says `section "release" describes it`.
@@ -723,8 +721,8 @@ How to read:
   Guidance: memoria guidance deploy/runbook.md
 Next:
   1. Read the whole document and the listed inputs, then the rest of the scope; edit deploy/runbook.md if it is wrong.
-  2. After any edit, save a fresh artifact: dir=$(mktemp -d); memoria review deploy/runbook.md --save "$dir"
-  3. Record the result: memoria ack deploy/runbook.md --packet <saved file> --reviewer <you> --result <updated|no-update> --note "<why>"
+  2. After any edit, run this review again: the edit changes the token.
+  3. Record the result: memoria ack deploy/runbook.md --token mrv3.<token> --reviewer <your name> --note "<why>"
 ```
 
 The reason appears in the review. No source changed, so no section is suggested.
@@ -736,11 +734,10 @@ The reason appears in the review. No source changed, so no section is suggested.
 +Release from Monday to Thursday, between 09:00 and 16:00 UTC. Do not release on a Friday.
 ```
 
-5. Save a fresh artifact, then record the result:
+5. Run the review again, then record the result:
 
 ```sh
-memoria ack deploy/runbook.md --packet "$dir"/memoria-manifest-deploy_runbook.md-<id>.json \
-  --reviewer docs-agent --result updated \
+memoria ack deploy/runbook.md --token mrv3.<token> --reviewer docs-agent \
   --note "The release window now ends on Thursday, as the team decided."
 ```
 
@@ -748,15 +745,17 @@ memoria ack deploy/runbook.md --packet "$dir"/memoria-manifest-deploy_runbook.md
 ```text
 Recorded deploy/runbook.md revision 5 (updated) by docs-agent
 Cleared invalidations: #1
+No document needs review. Commit memoria.lock with your change.
 ```
 
-The acknowledgement clears the invalidation that the reviewed artifact included.
+The acknowledgement clears the invalidation that the review showed.
 
 6. Run `memoria check`:
 
 <!-- cookbook-output: check -->
 ```text
 OK: 6 document(s) current, imports rendered, no coverage or structure errors.
+memoria.lock is not committed. Commit it with your change, or CI does not see these reviews.
 ```
 
 ## Tradeoffs

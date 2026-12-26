@@ -81,7 +81,7 @@ fn cover_refuses_a_document_without_a_review_and_mixed_arguments() {
 }
 
 #[test]
-fn an_ack_that_runs_out_of_history_budget_says_how_to_finish() {
+fn a_verbose_ack_that_runs_out_of_history_budget_says_how_to_finish() {
     // 4,100 sources plus the document exceed the 4,096-read budget of one
     // history search at HEAD.
     let p = Project::empty_repo();
@@ -97,7 +97,19 @@ fn an_ack_that_runs_out_of_history_budget_says_how_to_finish() {
     assert_eq!(p.run(&["render"]).status.code(), Some(0));
     p.commit_all("init");
     let (packet, token) = p.review_full("README.md");
-    let output = p.ack("README.md", &packet, &token, "no-update", NOTE);
+    let output = p.run(&[
+        "ack",
+        "README.md",
+        "--packet",
+        packet.to_str().unwrap(),
+        "--token",
+        &token,
+        "--reviewer",
+        "fixture",
+        "--note",
+        NOTE,
+        "--verbose",
+    ]);
     assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
     let text = stdout(&output);
     // The read budget stops the search at 4,096 inputs. On a slow machine the

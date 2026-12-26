@@ -215,17 +215,19 @@ pub fn topic(topic: OnboardTopic) -> String {
             "Review a pending document in five steps
 
   1. memoria review                       the next document, in dependency order
-  2. memoria review <DOC> --save <DIR>    save the review artifact outside the repo
+  2. memoria review <DOC>                 what changed, what to read, and a token
   3. Read what changed, the whole document, and `memoria guidance <DOC>`.
      Edit the document if it no longer matches the code.
-  4. After any edit, save a fresh artifact: step 2 again.
-  5. memoria ack <DOC> --packet <FILE> --reviewer <you> --result <updated|no-update> --note \"<why>\"
+  4. After any edit, step 2 again: the edit changes the token.
+  5. memoria ack <DOC> --token <TOKEN> --reviewer <your name> --note \"<why>\"
 
 Then run `memoria check`. It passes when nothing is pending.
 
 Good to know
+  · Review once, when the change is finished: a later edit replaces an earlier review.
   · Read the whole document, even when the review suggests one section.
-  · An old artifact cannot approve new changes: ack refuses it.
+  · An old token cannot approve new changes: ack refuses it.
+  · Commit memoria.lock with your change. CI reads only the committed file.
   · An acknowledgement records that someone looked, not that the prose is right.
 
 Guide  {}

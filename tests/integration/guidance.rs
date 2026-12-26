@@ -907,7 +907,6 @@ fn the_agent_instructions_cookbook_matches_a_real_run() {
     let print = std::env::var_os("MEMORIA_PRINT_COOKBOOK").is_some();
     let mut captured: Vec<(&str, String)> = Vec::new();
     let project = Project::agent_instructions();
-    let save = project.packets.path().to_str().unwrap().to_string();
 
     // The files the cookbook shows are the fixture files.
     for path in [
@@ -956,73 +955,15 @@ fn the_agent_instructions_cookbook_matches_a_real_run() {
         );
     };
     edit("AGENTS.md");
-    captured.push((
-        "save-agents",
-        cookbook_run(&project, &["review", "AGENTS.md", "--save", &save]),
-    ));
-    let saved = |document: &str| -> String {
-        let prefix = format!("memoria-manifest-{document}-");
-        let mut names: Vec<String> = fs::read_dir(project.packets.path())
-            .unwrap()
-            .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
-            .filter(|name| name.starts_with(&prefix))
-            .collect();
-        assert_eq!(names.len(), 1, "{names:?}");
-        project
-            .packets
-            .path()
-            .join(names.pop().unwrap())
-            .to_str()
-            .unwrap()
-            .to_string()
-    };
-    let agents_packet = saved("AGENTS.md");
-    captured.push((
-        "ack-agents",
-        cookbook_run(
-            &project,
-            &[
-                "ack",
-                "AGENTS.md",
-                "--packet",
-                &agents_packet,
-                "--reviewer",
-                "docs-agent",
-                "--result",
-                "updated",
-                "--note",
-                "The test command is now cargo nextest run, and the section names the cargo-nextest tool.",
-            ],
-        ),
-    ));
+    let note =
+        "The test command is now cargo nextest run, and the section names the cargo-nextest tool.";
+    let (review, ack) = cookbook_review_and_ack(&project, "AGENTS.md", note);
+    captured.push(("final-agents", review));
+    captured.push(("ack-agents", ack));
     edit("CLAUDE.md");
-    captured.push((
-        "save-claude",
-        cookbook_run(&project, &["review", "CLAUDE.md", "--save", &save]),
-    ));
-    let claude_packet = saved("CLAUDE.md");
-    assert_ne!(
-        fs::read(&agents_packet).unwrap(),
-        fs::read(&claude_packet).unwrap()
-    );
-    captured.push((
-        "ack-claude",
-        cookbook_run(
-            &project,
-            &[
-                "ack",
-                "CLAUDE.md",
-                "--packet",
-                &claude_packet,
-                "--reviewer",
-                "docs-agent",
-                "--result",
-                "updated",
-                "--note",
-                "The test command is now cargo nextest run, and the section names the cargo-nextest tool.",
-            ],
-        ),
-    ));
+    let (review, ack) = cookbook_review_and_ack(&project, "CLAUDE.md", note);
+    captured.push(("final-claude", review));
+    captured.push(("ack-claude", ack));
     // README.md mentions no command, so its prose stays correct.
     project.ack_ok("README.md");
     assert!(project.pending().is_empty());

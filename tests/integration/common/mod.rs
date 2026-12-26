@@ -864,6 +864,38 @@ pub fn cookbook_run(project: &Project, args: &[&str]) -> String {
         .to_string()
 }
 
+/// Review `document` and acknowledge it as docs-agent with the token that the
+/// review printed. Returns both outputs as a cookbook page shows them.
+pub fn cookbook_review_and_ack(project: &Project, document: &str, note: &str) -> (String, String) {
+    cookbook_review_and_ack_with(project, document, note, &[])
+}
+
+/// The same with extra `ack` arguments, such as `--result no-update`.
+pub fn cookbook_review_and_ack_with(
+    project: &Project,
+    document: &str,
+    note: &str,
+    extra: &[&str],
+) -> (String, String) {
+    let shown = stdout(&project.run(&["review", document]));
+    let review = cookbook_run(project, &["review", document]);
+    let start = shown.find("--token mrv3.").expect("the printed ack line") + "--token ".len();
+    let mut args = vec![
+        "ack",
+        document,
+        "--token",
+        &shown[start..start + 21],
+        "--reviewer",
+        "docs-agent",
+        "--note",
+        note,
+    ];
+    args.extend_from_slice(extra);
+    let ack = cookbook_run(project, &args);
+    assert!(ack.contains("Recorded "), "{ack}");
+    (review, ack)
+}
+
 /// The fenced block that follows `<!-- cookbook-KIND: KEY -->` in a
 /// cookbook page.
 pub fn cookbook_block(cookbook: &str, kind: &str, key: &str) -> String {

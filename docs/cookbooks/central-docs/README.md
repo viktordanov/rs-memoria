@@ -316,18 +316,18 @@ Next: memoria review src/auth/README.md
 Only the auth README is pending. The guide stays current. It waits only because its provider is pending, and the summary can still change.
 
 2. Run `memoria review src/auth/README.md`, and read the README against the change. The summary is still true.
-3. Save an artifact with `memoria review src/auth/README.md --save "$dir"`.
+3. Run `memoria review src/auth/README.md`. It prints the token.
 4. Record the result:
 
 ```sh
-memoria ack src/auth/README.md --packet "$dir"/memoria-manifest-src_auth_README.md-<id>.json \
-  --reviewer docs-agent --result no-update \
+memoria ack src/auth/README.md --token mrv3.<token> --reviewer docs-agent \
   --note "The new is_locked function uses the same limit of 5 attempts, so the summary stays true."
 ```
 
 <!-- cookbook-output: refactor-ack -->
 ```text
 Recorded src/auth/README.md revision 2 (no-update) by docs-agent
+No document needs review. Commit memoria.lock with your change.
 ```
 
 5. Run `memoria review` again:
@@ -406,9 +406,9 @@ memoria review failed with exit status 1
 
 A reviewer never reads the guide against a summary that can still change.
 
-4. Save a fresh artifact for the auth README. Run `memoria review src/auth/README.md --save "$dir"`:
+4. Run `memoria review src/auth/README.md`:
 
-<!-- cookbook-output: save-auth -->
+<!-- cookbook-output: final-auth -->
 ```text
 warning [imports_outdated]
   Path: docs/guide.md
@@ -449,10 +449,8 @@ How to read:
   Guidance: memoria guidance src/auth/README.md
 Next:
   1. Read the whole document and the listed inputs; edit src/auth/README.md if it is wrong.
-  2. After any edit, save a fresh artifact: dir=$(mktemp -d); memoria review src/auth/README.md --save "$dir"
-  3. Record the result: memoria ack src/auth/README.md --packet <saved file> --reviewer <you> --result <updated|no-update> --note "<why>"
-Saved: $dir/memoria-manifest-src_auth_README.md-<id>.json
-Acknowledge after your review: memoria ack src/auth/README.md --packet $dir/memoria-manifest-src_auth_README.md-<id>.json --reviewer <REVIEWER> --result <updated|no-update> --note <NOTE>
+  2. After any edit, run this review again: the edit changes the token.
+  3. Record the result: memoria ack src/auth/README.md --token mrv3.<token> --reviewer <your name> --note "<why>"
 ```
 
 The `Downstream:` line names the guide. The README review decides what the guide receives.
@@ -460,8 +458,7 @@ The `Downstream:` line names the guide. The README review decides what the guide
 5. Record the result:
 
 ```sh
-memoria ack src/auth/README.md --packet "$dir"/memoria-manifest-src_auth_README.md-<id>.json \
-  --reviewer docs-agent --result updated \
+memoria ack src/auth/README.md --token mrv3.<token> --reviewer docs-agent \
   --note "Sessions now end after 15 minutes, and the summary states the new limit."
 ```
 
@@ -474,6 +471,7 @@ warning [imports_outdated]
   import of src/auth/README.md#summary differs from the current export; run `memoria render`
 
 Recorded src/auth/README.md revision 3 (updated) by docs-agent
+1 document left. Next: memoria render docs/guide.md
 ```
 
 ### Render, then review the guide
@@ -509,9 +507,9 @@ updated  docs/guide.md
 
 The warning comes from the check before the render. The render clears it.
 
-3. Run `memoria review docs/guide.md --save "$dir"`:
+3. Run `memoria review docs/guide.md`:
 
-<!-- cookbook-output: save-guide -->
+<!-- cookbook-output: final-guide -->
 ```text
 Review docs/guide.md — opted-in document, pending since revision 1
 Scope: 0 sources in docs/ and below
@@ -543,10 +541,8 @@ How to read:
   Guidance: memoria guidance docs/guide.md
 Next:
   1. Read the whole document and the listed inputs; edit docs/guide.md if it is wrong.
-  2. After any edit, save a fresh artifact: dir=$(mktemp -d); memoria review docs/guide.md --save "$dir"
-  3. Record the result: memoria ack docs/guide.md --packet <saved file> --reviewer <you> --result <updated|no-update> --note "<why>"
-Saved: $dir/memoria-manifest-docs_guide.md-<id>.json
-Acknowledge after your review: memoria ack docs/guide.md --packet $dir/memoria-manifest-docs_guide.md-<id>.json --reviewer <REVIEWER> --result <updated|no-update> --note <NOTE>
+  2. After any edit, run this review again: the edit changes the token.
+  3. Record the result: memoria ack docs/guide.md --token mrv3.<token> --reviewer <your name> --note "<why>"
 ```
 
 The mode is `full baseline` with `imports_changed`. The reviewer reads the whole guide, not only the new summary.
@@ -555,14 +551,14 @@ Here the prose around the import names no time limit, so it stays correct.
 4. Record the result:
 
 ```sh
-memoria ack docs/guide.md --packet "$dir"/memoria-manifest-docs_guide.md-<id>.json \
-  --reviewer docs-agent --result no-update \
+memoria ack docs/guide.md --token mrv3.<token> --reviewer docs-agent --result no-update \
   --note "The imported summary states 15 minutes, and the prose around it names no time limit."
 ```
 
 <!-- cookbook-output: ack-guide -->
 ```text
 Recorded docs/guide.md revision 2 (no-update) by docs-agent
+No document needs review. Commit memoria.lock with your change.
 ```
 
 The result is `no-update`, because the reviewer did not edit the prose. `memoria render` wrote the new summary.
@@ -572,6 +568,7 @@ The result is `no-update`, because the reviewer did not edit the prose. `memoria
 <!-- cookbook-output: check -->
 ```text
 OK: 3 document(s) current, imports rendered, no coverage or structure errors.
+memoria.lock is not committed. Commit it with your change, or CI does not see these reviews.
 ```
 
 ## An export body with a relative link

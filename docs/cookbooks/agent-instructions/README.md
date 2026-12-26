@@ -228,8 +228,8 @@ How to read:
   Guidance: memoria guidance AGENTS.md (project guidance and 2 section guides)
 Next:
   1. Read the whole document and the listed inputs; edit AGENTS.md if it is wrong.
-  2. After any edit, save a fresh artifact: dir=$(mktemp -d); memoria review AGENTS.md --save "$dir"
-  3. Record the result: memoria ack AGENTS.md --packet <saved file> --reviewer <you> --result <updated|no-update> --note "<why>"
+  2. After any edit, run this review again: the edit changes the token.
+  3. Record the result: memoria ack AGENTS.md --token mrv3.<token> --reviewer <your name> --note "<why>"
 ```
 
 The suggested section ends with `· guide: docs/templates/agent-commands.md`. The `Guidance:` line counts the guides of the document.
@@ -288,9 +288,9 @@ Guidance is review context. It never selects files and never decides freshness.
 +- Run `just test` from the repository root before each commit. It runs `cargo nextest run`, and it succeeds when every test passes. It needs `cargo-nextest`.
 ```
 
-4. Save a fresh artifact outside the project. Run `dir=$(mktemp -d)`, then `memoria review AGENTS.md --save "$dir"`:
+4. Run `memoria review AGENTS.md` again, because the edit changed the token:
 
-<!-- cookbook-output: save-agents -->
+<!-- cookbook-output: final-agents -->
 ```text
 Review AGENTS.md — opted-in document, pending since revision 1
 Scope: 2 sources in ./ and below; hands off src/ (link, line 4)
@@ -326,33 +326,31 @@ How to read:
   Guidance: memoria guidance AGENTS.md (project guidance and 2 section guides)
 Next:
   1. Read the whole document and the listed inputs; edit AGENTS.md if it is wrong.
-  2. After any edit, save a fresh artifact: dir=$(mktemp -d); memoria review AGENTS.md --save "$dir"
-  3. Record the result: memoria ack AGENTS.md --packet <saved file> --reviewer <you> --result <updated|no-update> --note "<why>"
-Saved: $dir/memoria-manifest-AGENTS.md-<id>.json
-Acknowledge after your review: memoria ack AGENTS.md --packet $dir/memoria-manifest-AGENTS.md-<id>.json --reviewer <REVIEWER> --result <updated|no-update> --note <NOTE>
+  2. After any edit, run this review again: the edit changes the token.
+  3. Record the result: memoria ack AGENTS.md --token mrv3.<token> --reviewer <your name> --note "<why>"
 ```
 
 5. Record the result with an explicit reviewer and a note that states the fact you checked:
 
 ```sh
-memoria ack AGENTS.md --packet "$dir"/memoria-manifest-AGENTS.md-<id>.json \
-  --reviewer docs-agent --result updated \
+memoria ack AGENTS.md --token mrv3.<token> --reviewer docs-agent \
   --note "The test command is now cargo nextest run, and the section names the cargo-nextest tool."
 ```
 
 <!-- cookbook-output: ack-agents -->
 ```text
 Recorded AGENTS.md revision 2 (updated) by docs-agent
+2 documents left. Next: memoria review CLAUDE.md
 ```
 
 ### Review CLAUDE.md
 
-`CLAUDE.md` gets its own review, its own artifact, and its own token. An artifact of `AGENTS.md` never acknowledges `CLAUDE.md`.
+`CLAUDE.md` gets its own review and its own token. The token of `AGENTS.md` never acknowledges `CLAUDE.md`.
 
 1. Make the same edit in `CLAUDE.md`.
-2. Run `memoria review CLAUDE.md --save "$dir"`:
+2. Run `memoria review CLAUDE.md`:
 
-<!-- cookbook-output: save-claude -->
+<!-- cookbook-output: final-claude -->
 ```text
 Review CLAUDE.md — opted-in document, pending since revision 1
 Scope: 2 sources in ./ and below; hands off src/ (link, line 4)
@@ -388,23 +386,22 @@ How to read:
   Guidance: memoria guidance CLAUDE.md (project guidance and 2 section guides)
 Next:
   1. Read the whole document and the listed inputs; edit CLAUDE.md if it is wrong.
-  2. After any edit, save a fresh artifact: dir=$(mktemp -d); memoria review CLAUDE.md --save "$dir"
-  3. Record the result: memoria ack CLAUDE.md --packet <saved file> --reviewer <you> --result <updated|no-update> --note "<why>"
-Saved: $dir/memoria-manifest-CLAUDE.md-<id>.json
-Acknowledge after your review: memoria ack CLAUDE.md --packet $dir/memoria-manifest-CLAUDE.md-<id>.json --reviewer <REVIEWER> --result <updated|no-update> --note <NOTE>
+  2. After any edit, run this review again: the edit changes the token.
+  3. Record the result: memoria ack CLAUDE.md --token mrv3.<token> --reviewer <your name> --note "<why>"
 ```
 
-3. Record the result with the saved `CLAUDE.md` artifact:
+3. Record the result with the token of `CLAUDE.md`:
 
 <!-- cookbook-output: ack-claude -->
 ```text
 Recorded CLAUDE.md revision 2 (updated) by docs-agent
+1 document left. Next: memoria review README.md
 ```
 
 ### Review README.md
 
 `README.md` names no command, so its prose stays correct.
-Review it, then record `--result no-update` with a note that says so.
+Review it, then acknowledge it with a note that says so.
 
 ## A guide changes
 
@@ -487,7 +484,7 @@ Invalidation #1 (doc:AGENTS.md) recorded: "The command guide now asks for the to
 4. Review `AGENTS.md` as in [A command changes](#a-command-changes).
 5. Do the same for `CLAUDE.md` if it is affected. A document that you leave alone stays listed until its next review.
 
-If a guide changes after you save an artifact, `memoria ack` refuses it with `guidance_changed` (exit status 3) and writes nothing. This applies to every guide of the document, not only the guide of a suggested section. Save a fresh artifact and reconcile.
+If a guide changes after a review, `memoria ack` refuses the token (exit status 3) and writes nothing. This applies to every guide of the document, not only the guide of a suggested section. Run the review again and read what is new.
 
 ## A guide path breaks
 

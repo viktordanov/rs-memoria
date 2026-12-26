@@ -264,6 +264,7 @@ fn every_command_accepts_an_opted_in_document() {
     );
     project.ack_ok("docs/guide.md");
     assert!(project.pending().is_empty());
+    project.commit_all("reviews");
     // The passing check counts opted-in documents, not only READMEs.
     let (code, checked) = project.json(&["check"]);
     assert_eq!(code, 0, "{checked:?}");

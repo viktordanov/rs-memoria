@@ -195,14 +195,12 @@ fn file_and_stdin_transport_are_equivalent_and_replay_conflicts() {
 fn missing_packet_argument_never_reads_stdin() {
     let project = Project::seed();
     project.baseline();
-    let (packet, token) = pending_execution(&project);
+    let (packet, _) = pending_execution(&project);
     let bytes = fs::read(&packet).unwrap();
     let output = project.run_stdin(
         &[
             "ack",
             "src/execution/README.md",
-            "--token",
-            &token,
             "--reviewer",
             "fixture",
             "--result",
@@ -213,7 +211,7 @@ fn missing_packet_argument_never_reads_stdin() {
         &bytes,
     );
     assert_eq!(output.status.code(), Some(2));
-    assert!(stderr(&output).contains("--packet"));
+    assert!(stderr(&output).contains("--token"));
     assert_eq!(project.status_label("src/execution/README.md"), "pending");
 }
 

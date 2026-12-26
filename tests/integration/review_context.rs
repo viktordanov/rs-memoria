@@ -176,7 +176,7 @@ fn new_guidance_invalidation_and_path_changes_require_full_review() {
             }
             _ => {}
         }
-        if ["guidance", "missing-history"].contains(&variant) {
+        if ["guidance", "policy", "missing-history"].contains(&variant) {
             p.append("request.rs", "// Additional context.\n");
         }
         let (packet, _) = p.review_full("README.md");

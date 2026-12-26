@@ -122,8 +122,11 @@ fn plan_causes(detail: &Detail) -> String {
             "document_changed" => "own text changed".to_string(),
             "input_changed" => {
                 let identities: Vec<String> = match cause.get("changes") {
+                    // A rule edit is no reason of its own: the sources that
+                    // it added or removed are in the same list.
                     Some(Detail::List(changes)) => changes
                         .iter()
+                        .filter(|change| text_of(change, "kind") != "policy")
                         .map(|change| text_of(change, "identity"))
                         .collect(),
                     _ => Vec::new(),
@@ -1002,7 +1005,9 @@ pub fn render(report: &RenderReport) -> String {
     out
 }
 
-pub fn ack(report: &AckReport) -> String {
+/// `verbose` adds how to finish a history check that ran out of budget. The
+/// next review searches the same history again, so this is rarely needed.
+pub fn ack(report: &AckReport, verbose: bool) -> String {
     let mut out = String::new();
     let _ = writeln!(
         out,
@@ -1016,7 +1021,7 @@ pub fn ack(report: &AckReport) -> String {
     for (id, reason) in &report.still_pending {
         let _ = writeln!(out, "Still pending: #{id} {reason:?}");
     }
-    if let Some(stopped) = &report.coverage_stopped {
+    if let Some(stopped) = report.coverage_stopped.as_ref().filter(|_| verbose) {
         let _ = writeln!(
             out,
             "History check stopped at its limit: {} of {} inputs verified, so no base commit was recorded.",
@@ -1030,6 +1035,28 @@ pub fn ack(report: &AckReport) -> String {
             );
         } else {
             let _ = writeln!(out, "To finish it: memoria ack {} --cover", report.document);
+        }
+    }
+    match (report.pending_documents, &report.next_action) {
+        (0, _) => {
+            let _ = writeln!(
+                out,
+                "No document needs review. Commit memoria.lock with your change."
+            );
+        }
+        (left, Some((kind, document))) => {
+            let _ = writeln!(
+                out,
+                "{left} {} left. Next: memoria {kind} {document}",
+                if left == 1 { "document" } else { "documents" }
+            );
+        }
+        (left, None) => {
+            let _ = writeln!(
+                out,
+                "{left} {} left. Next: memoria review",
+                if left == 1 { "document" } else { "documents" }
+            );
         }
     }
     out
@@ -1064,37 +1091,87 @@ pub fn invalidate(report: &InvalidateReport) -> String {
 }
 
 pub fn check(report: &CheckReport) -> String {
-    let mut out = String::new();
-    let ok = report.pending.is_empty()
-        && report.outdated_imports.is_empty()
-        && report.structural_errors == 0;
-    if ok {
-        let _ = writeln!(
-            out,
-            "OK: {} document(s) current, imports rendered, no coverage or structure errors.",
-            report.documents
-        );
-        return out;
-    }
-    let _ = writeln!(
-        out,
-        "FAILED: {} pending review(s), {} outdated import(s), {} structural error(s)",
-        report.pending.len(),
-        report.outdated_imports.len(),
-        report.structural_errors
+    let mut out = format!(
+        "OK: {} document(s) current, imports rendered, no coverage or structure errors.\n",
+        report.documents
     );
-    for pending in &report.pending {
+    if report.lock_committed == Some(false) {
         let _ = writeln!(
             out,
-            "  pending  {}  [{}]",
-            text_of(pending, "document"),
-            causes_of(pending)
+            "memoria.lock is not committed. Commit it with your change, or CI does not see these reviews."
         );
-    }
-    for outdated in &report.outdated_imports {
-        let _ = writeln!(out, "  outdated {outdated}");
     }
     out
+}
+
+/// The failing `check`: one line for each document, then the next command.
+///
+/// `data` is the report the failure carries. `None` means the failure happened
+/// before there was a report, so the diagnostics alone explain it.
+pub fn check_failed(data: &Detail) -> Option<String> {
+    let Some(Detail::List(pending)) = data.get("pending") else {
+        return None;
+    };
+    let outdated = texts_of(data, "outdated_imports").len() as u64;
+    let structural = match data.get("structural_errors") {
+        Some(Detail::Number(count)) => *count,
+        _ => 0,
+    };
+    let count = |count: u64, one: &str, many: &str| {
+        (count > 0).then(|| format!("{count} {}", if count == 1 { one } else { many }))
+    };
+    let reasons: Vec<String> = [
+        count(
+            pending.len() as u64,
+            "document needs review",
+            "documents need review",
+        ),
+        count(outdated, "outdated import", "outdated imports"),
+        count(structural, "structural error", "structural errors"),
+    ]
+    .into_iter()
+    .flatten()
+    .collect();
+    let mut out = format!("FAILED: {}\n", reasons.join(", "));
+    for document in pending {
+        let _ = write!(
+            out,
+            "  {} · {}",
+            text_of(document, "document"),
+            plan_causes(document)
+        );
+        let waiting = texts_of(document, "waiting_on");
+        match waiting.as_slice() {
+            [] => {}
+            [one] => {
+                let _ = write!(out, " · waiting on {one}");
+            }
+            many => {
+                let _ = write!(out, " · waiting on {} documents", many.len());
+            }
+        }
+        out.push('\n');
+    }
+    if !pending.is_empty() {
+        let _ = writeln!(
+            out,
+            "Review what your change affected before you push or hand over. Leave documents that were already pending before it, and say so."
+        );
+    }
+    if let Some(next) = data
+        .get("next_action")
+        .filter(|next| **next != Detail::Null)
+    {
+        let _ = writeln!(
+            out,
+            "Next: memoria {} {}",
+            text_of(next, "kind"),
+            text_of(next, "document")
+        );
+    } else if outdated > 0 {
+        let _ = writeln!(out, "Next: memoria render");
+    }
+    Some(out)
 }
 
 pub fn graph(report: &GraphReport) -> String {

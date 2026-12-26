@@ -99,7 +99,7 @@ pub fn file_name(kind: ArtifactKind, document: &str, token: &str, attempt: u32) 
     )
 }
 
-fn shell_quote(text: &str) -> String {
+pub fn shell_quote(text: &str) -> String {
     if !text.is_empty()
         && text
             .bytes()
@@ -160,7 +160,7 @@ pub fn save(
         match services.artifacts.create_new(&directory, &name, encoded) {
             Ok(path) => {
                 let ack_command = format!(
-                    "memoria ack {} --packet {} --reviewer <REVIEWER> --result <updated|no-update> --note <NOTE>",
+                    "memoria ack {} --packet {} --reviewer <REVIEWER> --note <NOTE>",
                     shell_quote(document),
                     shell_quote(&path)
                 );

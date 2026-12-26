@@ -298,17 +298,19 @@ pub struct AckArgs {
     /// Project-relative document path.
     #[arg(value_name = "DOCUMENT")]
     pub document: String,
-    /// Saved artifact from `memoria review <DOCUMENT> --save <DIR>`, or from `--format json` output, or `-` for stdin.
-    #[arg(long, value_name = "FILE|-", required_unless_present = "cover")]
-    pub packet: Option<String>,
-    /// Optional check: the 21-byte token the artifact must carry. Defaults to the artifact's own token.
-    #[arg(long, value_name = "TOKEN")]
+    /// The token that `memoria review <DOCUMENT>` printed. With --packet, the token that artifact must carry.
+    #[arg(long, value_name = "TOKEN", required_unless_present_any = ["cover", "packet"])]
     pub token: Option<String>,
+    /// Instead of a token: the saved artifact from `memoria review <DOCUMENT> --save <DIR>` or
+    /// from `--format json` output, or `-` for stdin.
+    #[arg(long, value_name = "FILE|-")]
+    pub packet: Option<String>,
     /// Who reviewed (1–128 characters). Overrides the opt-in MEMORIA_REVIEWER environment default.
     #[arg(long, value_name = "NAME")]
     pub reviewer: Option<String>,
-    /// `updated` or `no-update`.
-    #[arg(long, value_name = "RESULT", required_unless_present = "cover")]
+    /// `updated` or `no-update`. Usually unnecessary: Memoria compares the document with its last
+    /// review. State it when only a rendered import changed, or for a first review without an edit.
+    #[arg(long, value_name = "RESULT")]
     pub result: Option<String>,
     /// Why this document is correct for this snapshot. After trim: 12–1000 Unicode characters,
     /// at least three words; CR/LF allowed, tabs and other controls forbidden. Generic notes are rejected.

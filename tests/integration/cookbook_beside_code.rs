@@ -5,7 +5,7 @@ use crate::common;
 
 use std::fs;
 
-use common::{Project, cookbook_block, cookbook_run};
+use common::{Project, cookbook_block, cookbook_review_and_ack, cookbook_run};
 use memoria_infrastructure::json;
 
 const PAGE: &str = "docs/cookbooks/beside-code/README.md";
@@ -41,45 +41,6 @@ fn excerpt(text: &str, from: &str, to: &str) -> String {
                 .unwrap_or_else(|| panic!("no line starts with {to:?} in:\n{text}"))
     };
     lines[start..end].join("\n")
-}
-
-/// The one saved artifact of `document` in the project's save directory.
-fn saved(project: &Project, document: &str) -> String {
-    let prefix = format!("memoria-manifest-{}-", document.replace('/', "_"));
-    let mut names: Vec<String> = fs::read_dir(project.packets.path())
-        .unwrap()
-        .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
-        .filter(|name| name.starts_with(&prefix))
-        .collect();
-    assert_eq!(names.len(), 1, "{names:?}");
-    let path = project.packets.path().join(names.pop().unwrap());
-    path.to_str().unwrap().to_string()
-}
-
-/// Save a fresh artifact of `document`, acknowledge it as docs-agent, and
-/// return both outputs. The artifact is removed after the acknowledgement.
-fn save_and_ack(project: &Project, document: &str, result: &str, note: &str) -> (String, String) {
-    let save = project.packets.path().to_str().unwrap().to_string();
-    let review = cookbook_run(project, &["review", document, "--save", &save]);
-    let packet = saved(project, document);
-    let ack = cookbook_run(
-        project,
-        &[
-            "ack",
-            document,
-            "--packet",
-            &packet,
-            "--reviewer",
-            "docs-agent",
-            "--result",
-            result,
-            "--note",
-            note,
-        ],
-    );
-    assert!(ack.starts_with("Recorded "), "{ack}");
-    fs::remove_file(&packet).unwrap();
-    (review, ack)
 }
 
 fn edit(project: &Project, path: &str, from: &str, to: &str) {
@@ -197,13 +158,12 @@ fn the_beside_code_cookbook_matches_a_real_run() {
         "The tax rounds down to a whole cent, so a customer never pays more than the rate.",
         "The tax rounds to the nearest cent. A half cent rounds up.",
     );
-    let (save, ack) = save_and_ack(
+    let (review, ack) = cookbook_review_and_ack(
         &project,
         "billing/design.md",
-        "updated",
         "The tax section now says that VAT rounds to the nearest cent, half up.",
     );
-    captured.push(("save-design", save));
+    captured.push(("final-design", review));
     captured.push(("ack-design", ack));
     // README.md and notes.md say nothing about rounding.
     project.ack_ok("billing/README.md");
@@ -234,20 +194,18 @@ fn the_beside_code_cookbook_matches_a_real_run() {
         project.write(path, text.replace("deploy.sh", "release.sh"));
     }
     captured.push(("lint-fixed", cookbook_run(&project, &["lint"])));
-    let (save, _) = save_and_ack(
+    let (review, _) = cookbook_review_and_ack(
         &project,
         "deploy/runbook.md",
-        "updated",
         "The release step names release.sh, and the release section maps every shell script.",
     );
     captured.push((
-        "save-runbook-fixed",
-        excerpt(&save, "How to read:", "Next:"),
+        "final-runbook-fixed",
+        excerpt(&review, "How to read:", "Next:"),
     ));
-    save_and_ack(
+    cookbook_review_and_ack(
         &project,
         "deploy/README.md",
-        "updated",
         "The file list names release.sh instead of deploy.sh.",
     );
     assert!(project.pending().is_empty());
@@ -273,10 +231,9 @@ fn the_beside_code_cookbook_matches_a_real_run() {
         "The release succeeded when the page shows `ok`.\n",
         "The release succeeded when the page shows `ok`.\n3. If the page does not show `ok`, run `./rollback.sh`.\n",
     );
-    save_and_ack(
+    cookbook_review_and_ack(
         &project,
         "deploy/runbook.md",
-        "updated",
         "The release section now says to run rollback.sh when the health page fails.",
     );
     edit(
@@ -285,10 +242,9 @@ fn the_beside_code_cookbook_matches_a_real_run() {
         "- `release.sh` builds the release binary and copies it to the server.\n",
         "- `release.sh` builds the release binary and copies it to the server.\n- `rollback.sh` returns the server to the previous release.\n",
     );
-    save_and_ack(
+    cookbook_review_and_ack(
         &project,
         "deploy/README.md",
-        "updated",
         "The file list now names rollback.sh and what it does.",
     );
     assert!(project.pending().is_empty());
@@ -345,10 +301,9 @@ fn the_beside_code_cookbook_matches_a_real_run() {
         "Release on a weekday between 09:00 and 16:00 UTC.",
         "Release from Monday to Thursday, between 09:00 and 16:00 UTC. Do not release on a Friday.",
     );
-    let (_, ack) = save_and_ack(
+    let (_, ack) = cookbook_review_and_ack(
         &project,
         "deploy/runbook.md",
-        "updated",
         "The release window now ends on Thursday, as the team decided.",
     );
     captured.push(("ack-runbook", ack));

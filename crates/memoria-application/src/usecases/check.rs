@@ -15,6 +15,11 @@ pub struct CheckReport {
     pub structural_errors: u64,
     /// Advisory only. Changed guidance never fails `check`.
     pub guidance: super::status::GuidanceCounts,
+    /// The next executable step, as the review plan names it.
+    pub next_action: Option<(String, String)>,
+    /// `false` when `memoria.lock` differs from HEAD, so a push without it
+    /// fails in CI. `None` when the comparison is not possible.
+    pub lock_committed: Option<bool>,
 }
 
 impl CheckReport {
@@ -29,6 +34,14 @@ impl CheckReport {
             )
             .number("structural_errors", self.structural_errors)
             .with("guidance", self.guidance.to_detail())
+            .with(
+                "next_action",
+                super::plan::next_action_detail(self.next_action.as_ref()),
+            )
+            .with(
+                "lock_committed",
+                self.lock_committed.map_or(Detail::Null, Detail::Bool),
+            )
             .bool(
                 "ok",
                 self.pending.is_empty()
@@ -37,6 +50,15 @@ impl CheckReport {
             )
             .build()
     }
+}
+
+/// Whether the lock this check read is the one HEAD holds. Reporting only: a
+/// failed comparison never changes the result.
+fn lock_committed(services: &Services<'_>, snapshot: &snapshot::Snapshot) -> Option<bool> {
+    let current = &snapshot.collected.state.as_ref()?.bytes;
+    let head = snapshot.git.base_commit.as_deref()?;
+    let committed = services.git.read_blob(head, snapshot::STATE_PATH).ok()?;
+    Some(committed.as_ref() == Some(current))
 }
 
 pub fn run(services: &Services<'_>) -> Result<Outcome<CheckReport>, AppError> {
@@ -65,15 +87,7 @@ pub fn run(services: &Services<'_>) -> Result<Outcome<CheckReport>, AppError> {
                     "review_pending",
                     format!("document needs review ({})", reasons.join(", ")),
                 )
-                .at_path(status.document.as_str())
-                .with_details(
-                    DetailMap::default()
-                        .with(
-                            "causes",
-                            Detail::list(status.causes.iter().map(cause_detail)),
-                        )
-                        .build(),
-                ),
+                .at_path(status.document.as_str()),
             );
         }
     }
@@ -115,6 +129,8 @@ pub fn run(services: &Services<'_>) -> Result<Outcome<CheckReport>, AppError> {
         outdated_imports: outdated,
         structural_errors,
         guidance,
+        next_action: super::plan::next_action(&snapshot, &snapshot.statuses),
+        lock_committed: lock_committed(services, &snapshot),
     };
     if diagnostics.iter().any(|d| d.is_error()) {
         return Err(

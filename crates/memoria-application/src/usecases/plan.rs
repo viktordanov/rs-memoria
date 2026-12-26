@@ -35,16 +35,7 @@ impl ReviewPlan {
             )
             .text("guidance_first", self.guidance_first.clone())
             .with("next_ready", Detail::option_text(self.next_ready.clone()))
-            .with(
-                "next_action",
-                match &self.next_action {
-                    None => Detail::Null,
-                    Some((kind, document)) => DetailMap::default()
-                        .text("kind", kind.clone())
-                        .text("document", document.clone())
-                        .build(),
-                },
-            )
+            .with("next_action", next_action_detail(self.next_action.as_ref()))
             .with(
                 "guidance_assessment",
                 if self.guidance_changed_documents == 0 {
@@ -60,11 +51,37 @@ impl ReviewPlan {
     }
 }
 
+/// The next executable step over `statuses`, which are in dependency order:
+/// the first ready document, to render when its imports are outdated and to
+/// review otherwise.
+pub(crate) fn next_action(
+    snapshot: &Snapshot,
+    statuses: &[memoria_domain::DocumentStatus],
+) -> Option<(String, String)> {
+    let ready = statuses.iter().find(|status| status.ready())?;
+    let step = if snapshot.outdated_imports_of(&ready.document).is_empty() {
+        "review"
+    } else {
+        "render"
+    };
+    Some((step.to_string(), ready.document.as_str().to_string()))
+}
+
+pub(crate) fn next_action_detail(next_action: Option<&(String, String)>) -> Detail {
+    match next_action {
+        None => Detail::Null,
+        Some((kind, document)) => DetailMap::default()
+            .text("kind", kind.clone())
+            .text("document", document.clone())
+            .build(),
+    }
+}
+
 pub fn plan_from(snapshot: &Snapshot) -> ReviewPlan {
     let mut tasks = Vec::new();
     let mut waiting_current = Vec::new();
-    let mut next_ready = None;
-    let mut next_action = None;
+    let next_action = next_action(snapshot, &snapshot.statuses);
+    let next_ready = next_action.as_ref().map(|(_, document)| document.clone());
     for (index, status) in snapshot.statuses.iter().enumerate() {
         let manifest = snapshot.manifests.get(&status.document);
         let outdated = snapshot.outdated_imports_of(&status.document);
@@ -122,18 +139,6 @@ pub fn plan_from(snapshot: &Snapshot) -> ReviewPlan {
                             .map(|o| format!("{}#{}", o.provider, o.export_id)),
                     ),
                 );
-            }
-            if next_ready.is_none() && status.ready() {
-                next_ready = Some(status.document.as_str().to_string());
-                next_action = Some((
-                    if outdated.is_empty() {
-                        "review"
-                    } else {
-                        "render"
-                    }
-                    .to_string(),
-                    status.document.as_str().to_string(),
-                ));
             }
             tasks.push(detail);
         } else if status.waiting() {

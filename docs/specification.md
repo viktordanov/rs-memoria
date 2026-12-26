@@ -712,7 +712,7 @@ occur. A guide never applies to a generated import body.
 The CLI must identify the exact input snapshot that a reviewer receives.
 Acknowledgement must name that snapshot, not whatever happens to be current later.
 
-**Interface:** Return a review token with the artifact. Require the same token when recording the result.
+**Interface:** Return a review token with each review, printed and saved alike. Require the same token when recording the result. The token alone is enough: a saved artifact is only for a review that leaves the checkout.
 
 The token must bind the complete input manifest, the complete prior review
 record, and the complete review context. The review context must bind the
