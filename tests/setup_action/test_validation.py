@@ -49,25 +49,26 @@ class DigestTests(unittest.TestCase):
 
 
 class PlatformTests(unittest.TestCase):
-    def test_accepts_only_the_supported_release(self) -> None:
-        self.assertIsNone(sm.check_platform("linux", 'ID=ubuntu\nVERSION_ID="24.04"\n'))
-        self.assertIsNone(sm.check_platform("linux", 'ID=ubuntu\nVERSION_ID="24.04.1"\n'))
+    def test_accepts_only_the_supported_releases(self) -> None:
+        for release in ("24.04", "24.04.1", "26.04", "26.04.1"):
+            with self.subTest(release=release):
+                self.assertIsNone(sm.check_platform("linux", f'ID=ubuntu\nVERSION_ID="{release}"\n'))
 
     def test_refuses_a_newer_release_instead_of_warning(self) -> None:
         # A newer image has no validation behind it, and `ubuntu-latest` can
         # move. The gate widens only after someone validates the new image.
-        for release in ("25.04", "26.04", "30.10"):
+        for release in ("25.04", "26.10", "28.04"):
             with self.subTest(release=release):
                 with self.assertRaises(SetupError) as caught:
                     sm.check_platform("linux", f'ID=ubuntu\nVERSION_ID="{release}"\n')
                 self.assertEqual(caught.exception.code, "platform_unsupported")
-                self.assertIn("24.04", caught.exception.message)
+                self.assertIn("24.04 and 26.04", caught.exception.message)
 
     def test_claims_no_validation_it_does_not_have(self) -> None:
         # The old wording said the Action "was validated on the floor release".
         # Hosted evidence is still deferred, so no message may claim it.
         with self.assertRaises(SetupError) as caught:
-            sm.check_platform("linux", 'ID=ubuntu\nVERSION_ID="26.04"\n')
+            sm.check_platform("linux", 'ID=ubuntu\nVERSION_ID="28.04"\n')
         self.assertNotIn("was validated", caught.exception.message)
 
     def test_rejects_other_systems_and_older_ubuntu(self) -> None:

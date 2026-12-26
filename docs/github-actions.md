@@ -198,7 +198,7 @@ The Action is a composite Action. One Bash step runs `scripts/setup-memoria.py` 
 | `ubuntu-latest` | x64 | `x86_64-unknown-linux-gnu` |
 | `ubuntu-24.04-arm` | ARM64 | `aarch64-unknown-linux-gnu` |
 
-The Action selects the target from the actual process architecture and compares that with `RUNNER_ARCH`. A disagreement is a refusal. The Action supports Ubuntu 24.04 only, and it refuses another release rather than warning about it. Nobody has validated the Action on a newer image, and the `ubuntu-latest` alias can move. Ubuntu 22.04, container jobs, Windows, and macOS are outside this release.
+The Action selects the target from the actual process architecture and compares that with `RUNNER_ARCH`. A disagreement is a refusal. The Action supports Ubuntu 24.04 and 26.04, and it refuses another release rather than warning about it. GitHub moves the `ubuntu-latest` alias to a new image from time to time. 0.10.0 accepts 26.04, and an earlier release refuses it with `platform_unsupported`: use `ubuntu-24.04` there. Ubuntu 22.04, container jobs, Windows, and macOS are outside this release.
 
 The installer does this work in order:
 
@@ -213,7 +213,7 @@ Every validation failure stops before step 6, so no `PATH` entry and no output e
 
 The step outputs are `version` and `path`. The `path` output is the absolute executable path. The current step must use that path. Later steps get the executable on `PATH`.
 
-Bounds: 32 MiB for the download, 64 MiB for the expansion, 16 archive members, 1 KiB for the sidecar, and 30 seconds for archive processing. Transfers use a 10-second connection limit and a 60-second limit for each attempt. A transient network error, a 429 response, and a 5xx response get at most three attempts. A 404 response and every validation error get one.
+Bounds: 32 MiB for the download, 64 MiB for the expansion, 16 archive members, 1 KiB for the sidecar, and 30 seconds for archive processing. Transfers use a 10-second connection limit and a 60-second limit for each attempt. A transient network error, a 429 response, and a 5xx response get at most four attempts. A 404 response and every validation error get one.
 
 ## 7. What the checksum proves
 
@@ -241,7 +241,7 @@ These items are outside this release:
 - A custom repository, a mirror, or an arbitrary download URL.
 - Automatic adoption, merge, or repair of a workflow that Memoria does not own.
 - Automatic removal of the displaced recovery files.
-- Ubuntu 22.04, any release above 24.04, container jobs, self-hosted runners, Windows, and macOS.
+- Ubuntu 22.04, every release other than 24.04 and 26.04, container jobs, self-hosted runners, Windows, and macOS.
 - A rollback of the `PATH` entry when the output file rejects a write.
 
 **Next:** invoke `memoria integrations github install` to read the preview for your project.

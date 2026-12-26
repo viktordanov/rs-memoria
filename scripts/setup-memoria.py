@@ -68,8 +68,8 @@ VERSION_DEADLINE_SECONDS = 5
 #: Bound on the bytes the version check reads from the child.
 MAX_VERSION_OUTPUT_BYTES = 4096
 
-#: The only Ubuntu release this Action claims.
-SUPPORTED_UBUNTU = (24, 4)
+#: The Ubuntu releases this Action claims. The Setup Action workflow runs on each one.
+SUPPORTED_UBUNTU = ((24, 4), (26, 4))
 
 #: Runtime architecture to release target.
 TARGETS = {
@@ -181,7 +181,7 @@ def parse_os_release(text: str) -> tuple[str, str]:
 def check_platform(platform: str, os_release: str) -> None:
     """Make sure that the runner is a supported Ubuntu host.
 
-    This Action supports Ubuntu 24.04 only. A different release is a refusal,
+    This Action supports Ubuntu 24.04 and 26.04. A different release is a refusal,
     not a warning: no hosted evidence exists for another image, and the
     `ubuntu-latest` alias can move. Validate a new image before you widen this
     gate.
@@ -197,15 +197,15 @@ def check_platform(platform: str, os_release: str) -> None:
             "platform_unsupported",
             f"this Action supports Ubuntu runners only; this runner reports ID={identifier!r}",
         )
-    supported = "{}.{:02d}".format(*SUPPORTED_UBUNTU)
+    supported = " and ".join("{}.{:02d}".format(*release) for release in SUPPORTED_UBUNTU)
     try:
         release = tuple(int(part) for part in version_id.split(".")[:2])
     except ValueError:
         release = ()
-    if len(release) < 2 or release != SUPPORTED_UBUNTU:
+    if release not in SUPPORTED_UBUNTU:
         raise SetupError(
             "platform_unsupported",
-            f"this Action supports Ubuntu {supported} only; this runner reports "
+            f"this Action supports Ubuntu {supported}; this runner reports "
             f"VERSION_ID={version_id!r}. Validate the new image before you widen this gate.",
         )
 

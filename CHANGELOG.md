@@ -75,6 +75,7 @@ Update the executable in CI before you use this version locally. It calls a docu
 
 ### Setup and CI
 
+- The setup Action runs on Ubuntu 26.04 too. GitHub moved `ubuntu-latest` to that image, and the Action of an earlier release refuses it. If you cannot upgrade yet, use `ubuntu-24.04`.
 - `memoria init` lists the documents that a setup would track, with the number of files each one covers. It proposes exclusions for changelogs and rendered images as a comment, and prints two lines for `AGENTS.md`.
 - `memoria onboard` shows which Memoria version CI installs when it differs from yours, and calls an edited workflow `customized, kept` instead of `modified`.
 - When the GitHub check fails, the workflow writes the open reviews to the job summary. The upgrade above adds this too. The old workflow keeps working.
