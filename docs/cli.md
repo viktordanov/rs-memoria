@@ -526,7 +526,7 @@ If its imports are outdated, a ready document still requires `render` before a r
 Each pending task adds `document_kind`, `scope_files`, and `co_covering`, the other documents that cover a source that changed for it.
 The human plan starts with "Review plan: N pending documents (dependency order)" and gives one line per document with its kind, its causes, and whether it is ready.
 
-Source evidence: [plan](../crates/memoria-application/src/usecases/plan.rs#L43), [lint](../crates/memoria-application/src/usecases/lint.rs#L26), and [check](../crates/memoria-application/src/usecases/check.rs#L37).
+Source evidence: [plan](../crates/memoria-application/src/usecases/plan.rs), [lint](../crates/memoria-application/src/usecases/lint.rs), and [check](../crates/memoria-application/src/usecases/check.rs).
 
 ## Review requirements
 
@@ -1113,7 +1113,7 @@ A rejected acknowledgement can compare imports against the bytes in a supplied
 full export. A manifest carries no old bytes, so its conflict names the changed
 digest categories instead of exact hunks.
 
-Source evidence: [packet construction](../crates/memoria-application/src/usecases/prepare_review.rs#L109) and [packet codec](../crates/memoria-infrastructure/src/packet.rs#L268).
+Source evidence: [packet construction](../crates/memoria-application/src/usecases/prepare_review.rs) and [packet codec](../crates/memoria-infrastructure/src/packet.rs#L268).
 
 </details>
 
@@ -1304,7 +1304,8 @@ no input, so the code says what the project can still tell:
 
 - `revision_conflict`: this token already recorded a review.
 - `dependencies_pending`: a provider needs a review first.
-- `snapshot_changed`: anything else that the review covers changed.
+- `snapshot_changed`: anything else that the review covers changed, such as a
+  source, the guidance, or a new review request.
 
 `--packet` is for a review that travels: another worktree, or a reader without
 the project. It accepts a review manifest or a full export, usually the file
@@ -1347,11 +1348,12 @@ Without that argument, acknowledgement does not read stdin.
 
 Acknowledgement has five stages:
 
-1. The application validates arguments and decodes the artifact.
+1. The application validates arguments and decodes a saved artifact.
 2. It validates the artifact digest, and for a full export the content hashes
    and the self-contained token, before the write lock.
 3. Under the lock, it rebuilds the complete input manifest and the complete
-   review context, then recomputes the v3 token.
+   review context, then recomputes the v3 token. A token without an artifact is
+   compared here.
 4. The domain compares the review revision and the covered invalidations.
 5. A final rebuild and token recomputation precede the atomic state save.
 
@@ -1366,6 +1368,9 @@ section mapping associations, the effective guidance digest, and the
 transitive provider closure. A provider edit can invalidate a consumer token
 even when the imported export body stays equal. That edit does not make the
 consumer stale by itself.
+
+A saved artifact names what changed. The codes below are for `--packet`; a
+token alone gives the three codes above.
 
 Changed documentation guidance causes `guidance_changed` with exit 3.
 That conflict writes no review state and does not make a current document stale.
@@ -1405,7 +1410,7 @@ The base commit is part of the prior review that the next review token binds. A 
 
 A document with a very large scope can stop its history check at the budget. `ack --verbose` says so and names this command. It is rarely needed, because the next review searches the same history again.
 
-Source evidence: [acknowledgement](../crates/memoria-application/src/usecases/ack.rs#L193), [render](../crates/memoria-application/src/usecases/render.rs#L114), and [invalidation](../crates/memoria-application/src/usecases/invalidate.rs#L50).
+Source evidence: [acknowledgement](../crates/memoria-application/src/usecases/ack.rs), [render](../crates/memoria-application/src/usecases/render.rs), and [invalidation](../crates/memoria-application/src/usecases/invalidate.rs).
 
 ## Integrations
 

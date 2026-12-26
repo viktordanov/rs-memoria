@@ -112,14 +112,15 @@ An invalidation is an explicit review request with a recorded reason.
 The acknowledgement path has five stages:
 
 1. Argument validation accepts the reviewer, the note, an optional result, and a token, a saved artifact, or both.
-2. The artifact comes next, before the write lock. With only a token, `current_artifact` rebuilds the review from the repository and refuses a token that differs. A saved artifact is examined for its schema, limits, and digest. A full export also validates its content hashes, recomputes its guidance digest from the captured entries, and checks its self-contained token.
-3. Under the write lock, a snapshot rebuilds the complete input manifest and the complete review context, then recomputes the token.
+2. A saved artifact is examined before the write lock for its schema, limits, and digest. A full export also validates its content hashes, recomputes its guidance digest from the captured entries, and checks its self-contained token.
+3. Under the write lock, a snapshot rebuilds the complete input manifest and the complete review context, then recomputes the token. With only a token, `current_artifact` builds the review from this snapshot and refuses a token that differs. The lock comes first, so another writer delays the scan and never breaks it.
 4. The domain transition compares the revision and covered invalidations.
 5. A final rebuild and token recomputation precede the state save through `StateStore`. The record stores the handed-off folders of this final snapshot as its coverage evidence.
 
 The result comes from the bytes of the document, so it cannot contradict them.
 Equal bytes give `no-update`, and other bytes give `updated`.
-The reviewer's `--result` decides only where the bytes cannot: for a first review, and when nothing but a rendered import changed.
+A rendered import changes the bytes although nobody edited the document. `derived_result` then compares the text around the imports with the reviewed text from Git.
+The reviewer's `--result` decides only where the bytes cannot: for a first review, and when Git has no copy of the reviewed text.
 
 Stage 3 never validates only the suggested reads, the suggested sections, or
 the changed files. A small artifact narrows the reading list. It never narrows
@@ -143,9 +144,13 @@ A pending provider causes `dependencies_pending` with exit 3.
 A later document revision causes `revision_conflict` with exit 3.
 These conflicts leave the stored review unchanged.
 
-The token recomputation uses the artifact's own covered set. A target
-invalidation raised after the review stays pending instead of blocking this
-acknowledgement. The domain refuses a covered reason that is no longer active
+A token alone names no input and no request. Changed guidance and a request
+raised after the review therefore refuse it with `snapshot_changed` too. A
+token that already recorded a review gives `revision_conflict`.
+
+With a saved artifact, the token recomputation uses the artifact's own covered
+set. A target invalidation raised after the review stays pending instead of
+blocking this acknowledgement. The domain refuses a covered reason that is no longer active
 or whose text changed.
 
 The current-guidance comparison runs at stage 3 and again at stage 5.

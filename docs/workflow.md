@@ -213,7 +213,7 @@ memoria ack "$memoria_document" --token <token> --reviewer "your-name" \
 ```
 
 `ack` compares the document with its last review and records `updated` or `no-update`.
-Add `--result no-update` when only a rendered import changed, because Memoria cannot tell that copy from your own edit.
+A rendered import alone is `no-update`, because nobody edited the document.
 Then it prints how many documents are left and the next command.
 A successful acknowledgement saves the review and increases this document's revision by one.
 It clears only the invalidations that the review showed for this document.
