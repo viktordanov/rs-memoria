@@ -4,7 +4,7 @@ Each cookbook shows one way to lay out a project's documentation, and what Memor
 
 Every cookbook runs a small, realistic project. Every command output on its page comes from that run, and a test compares each output block with the run, so the pages cannot drift from the product.
 
-The patterns differ in one decision: where the documents live. A document covers the files in its own folder and below it, so its place decides which documents one code change reaches. The diagram follows one edited file through each pattern.
+The patterns differ in one decision: where the documents live. A document covers the files in its own folder and below it, so its place decides which documents one code change reaches. The diagram follows one edited file through the first four patterns.
 
 ![Where a document lives decides which documents one code change reaches. An edit to justfile makes all three root documents pending. An edit in services/api makes only its README pending, and the root README is reviewed only if the summary that it imports changes. An edit to billing/tax.rs makes every tracked page in billing pending. An edit in src/auth makes only its README pending, and docs/guide.md is reviewed only if the summary that it imports changes.](patterns.svg)
 
@@ -18,6 +18,7 @@ Start from where your explanations need to live. A page beside the code sees eac
 | [README tree](readme-tree/README.md) | One README in each important folder | The folder's README; the root only when an exported summary changes | Each folder has its own owner or story, and the root needs a short map | The project is one folder, or the root must explain each part in detail |
 | [Beside the code](beside-code/README.md) | A README and a marked design note or runbook in the same folder | Every tracked page in that folder, one review each | An explanation is too long for the README and belongs next to its code | The README already holds the explanation, or the page describes several folders |
 | [Central docs/ site](central-docs/README.md) | Product pages in `docs/`, summaries in READMEs beside the code | The README beside the code; the docs page only when the summary changes | Readers use one product site, and the code areas can export short, stable summaries | The pages need code detail that a short summary cannot carry |
+| [Project model page](project-model/README.md) | One page of reasons in `docs/`, promises in the area READMEs | The README beside the code; the model page only when a promise changes | A decision in one area depends on a limit in another | One area holds the whole explanation |
 
 The patterns combine. A project can keep a README tree, add a design note beside one service, and track its agent instruction files at the root. Each document follows the same scope rule, so the costs add up per folder.
 
@@ -32,6 +33,7 @@ Read the [review workflow](../workflow.md) for the procedure that each cookbook 
 | [A README tree with central guidelines](readme-tree/README.md) | Each service has a README, the root repeats their story, and each README carries its own writing rules. | Folder handoffs, exported summaries imported by the root, a change that stops at its folder, a summary change that the root waits for, central guidance with a local sidecar, and an unlinked README. | Memoria 0.9.0 |
 | [Documents beside the code](beside-code/README.md) | A design note or a runbook next to the code goes stale, and a link to it tracks nothing. | Opting a page in with a marker, shared folder coverage, a focused review on one section, a renamed mapped file, a `files` pattern that follows a new script, and a decision change with no code change. | Memoria 0.9.0 |
 | [A central docs/ site](central-docs/README.md) | Product pages in `docs/` describe code in `src/`, and a code change never reaches them. | The pitfall of a page that only links the code, a summary imported from beside the code, a change that stays local, a summary change that travels, and an invalid export body. | Memoria 0.9.0 |
+| [A project model page](project-model/README.md) | A page explains why two areas have their limits. A limit changes, and nobody asks whether the reasons still hold. | Two exported promises, one page that imports both and adds the reasons, a code change that keeps its promise, and a changed promise that makes a reason wrong. | Memoria 0.9.2 |
 
 ## What a cookbook proves
 

@@ -388,7 +388,7 @@ What the scopes mean is up to you. Projects commonly pick one of these:
 | Business concepts | domain concept, with its rules and its code |
 | Operational workflows | workflow, from its entry point to its outputs |
 
-None of these is more correct than the others, and Memoria does not choose for you. The [cookbooks](docs/cookbooks/README.md#choose-a-pattern) compare four layouts by where the documents live and what one code change costs in reviews.
+None of these is more correct than the others, and Memoria does not choose for you. The [cookbooks](docs/cookbooks/README.md#choose-a-pattern) compare five layouts by where the documents live and what one code change costs in reviews.
 
 ## Project documentation guidance
 

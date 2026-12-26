@@ -208,8 +208,8 @@ How to read:
   Guidance: memoria guidance docs/model.md
 Next:
   1. Read the whole document and the listed inputs, then the rest of the scope; edit docs/model.md if it is wrong.
-  2. After any edit, save a fresh artifact: dir=$(mktemp -d); memoria review docs/model.md --save "$dir"
-  3. Record the result: memoria ack docs/model.md --packet <saved file> --reviewer <you> --result <updated|no-update> --note "<why>"
+  2. After any edit, run this review again: the edit changes the token.
+  3. Record the result: memoria ack docs/model.md --token mrv3.<token> --reviewer <you> --note "<why>"
 ```
 
 The view shows the old and the new sentence. The import is already right, so the question that remains is about the page's own text. It says that the shelf time "still includes a weekend", and three days can miss one. No search for the number 7 would find that sentence.
@@ -221,19 +221,17 @@ The view shows the old and the new sentence. The import is already right, so the
 +It can miss a weekend, so a member who can visit only then can lose the hold.
 ```
 
-5. Save a fresh artifact, because the page changed after the first one, and acknowledge the page with the reason in the note:
+5. Run `memoria review docs/model.md` again, because the edit changed the token. Then record the result with the reason in the note:
 
 ```sh
-dir=$(mktemp -d)
-memoria review docs/model.md --save "$dir"
-memoria ack docs/model.md --packet "$dir"/memoria-manifest-docs_model.md-<id>.json \
-  --reviewer docs-agent --result updated \
+memoria ack docs/model.md --token mrv3.<token> --reviewer docs-agent \
   --note "Three days can miss a weekend, so the reason for the shelf time changed."
 ```
 
 <!-- cookbook-output: ack-model -->
 ```text
 Recorded docs/model.md revision 2 (updated) by docs-agent
+No document needs review. Commit memoria.lock with your change.
 ```
 
 6. Run `memoria check`:
@@ -241,6 +239,7 @@ Recorded docs/model.md revision 2 (updated) by docs-agent
 <!-- cookbook-output: check -->
 ```text
 OK: 4 document(s) current, imports rendered, no coverage or structure errors.
+memoria.lock is not committed. Commit it with your change, or CI does not see these reviews.
 ```
 
 Writing down the new consequence can also show that the change itself was wrong. That is a decision for the team, and the review is the moment when somebody sees it.

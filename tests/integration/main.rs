@@ -13,6 +13,7 @@ mod agent_hooks;
 mod configuration;
 mod cookbook_beside_code;
 mod cookbook_central_docs;
+mod cookbook_project_model;
 mod cookbook_readme_tree;
 mod coverage_resume;
 mod document_reviews;
