@@ -561,9 +561,95 @@ fn the_printed_token_acknowledges_without_a_saved_file() {
     // The same token cannot be used twice.
     let state = project.state();
     let (code, value) = ack_with_token(&project, document, &token);
-    assert_eq!(code, 1);
-    assert_eq!(diagnostic_codes(&value), vec!["review_not_pending"]);
+    assert_eq!(code, 3);
+    assert_eq!(diagnostic_codes(&value), vec!["revision_conflict"]);
     assert_eq!(project.state(), state);
+    // Not even after a later change made the document pending again.
+    project.append("src/execution/runner.rs", "// after the record\n");
+    let (code, value) = ack_with_token(&project, document, &token);
+    assert_eq!(code, 3);
+    assert_eq!(diagnostic_codes(&value), vec!["revision_conflict"]);
+    assert_eq!(project.state(), state);
+}
+
+/// A provider that needs a review stops the token as it stops an artifact:
+/// a conflict, with the command that ends the wait.
+#[test]
+fn a_token_behind_a_pending_provider_is_a_conflict() {
+    let project = Project::seed();
+    project.baseline();
+    let consumer = "README.md";
+    project.append(consumer, "\nOne more fact.\n");
+    let token = printed_token(&project, consumer);
+    let provider = "src/execution/README.md";
+    let request = format!("doc:{provider}");
+    let reason = "Explain the retry limit after the decision.";
+    assert_eq!(
+        project
+            .json(&["invalidate", &request, "--reason", reason])
+            .0,
+        0
+    );
+    let (code, value) = ack_with_token(&project, consumer, &token);
+    assert_eq!(code, 3, "{value:?}");
+    assert_eq!(diagnostic_codes(&value), vec!["dependencies_pending"]);
+    let Json::Array(diagnostics) = get(&value, &["diagnostics"]) else {
+        panic!("{value:?}")
+    };
+    let message = get_str(&diagnostics[0], &["message"]);
+    assert!(
+        message.contains("Next: `memoria review src/execution/README.md`"),
+        "{message}"
+    );
+}
+
+/// A token `ack` reads the project only after it holds the write lock, so
+/// other writers delay it and never make it fail.
+#[test]
+fn a_token_acknowledgement_waits_for_a_writer_that_changes_the_lock() {
+    let project = Project::seed();
+    project.baseline();
+    let document = "src/execution/README.md";
+    project.append("src/execution/runner.rs", "// change\n");
+    let token = printed_token(&project, document);
+    let state = project.state();
+    let path = project.root.join("memoria.lock");
+    let lock = project.write_lock();
+    fs::create_dir_all(lock.parent().unwrap()).unwrap();
+    let guard = memoria_infrastructure::fs::lock_file(&lock).unwrap_or_else(|_| panic!("lock"));
+    let mut child = project
+        .command(
+            &project.root,
+            &[
+                "ack",
+                document,
+                "--token",
+                &token,
+                "--reviewer",
+                "fixture",
+                "--note",
+                "The text still matches the changed source.",
+                "--format",
+                "json",
+            ],
+        )
+        .env("MEMORIA_LOCK_WAIT_MS", "20000")
+        .stdout(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    // The writer that holds the lock keeps replacing the state.
+    let end = std::time::Instant::now() + std::time::Duration::from_millis(1500);
+    let mut turn = 0u32;
+    while std::time::Instant::now() < end {
+        turn += 1;
+        fs::write(&path, format!("writing {turn}")).unwrap();
+        assert!(child.try_wait().unwrap().is_none(), "ack did not wait");
+        std::thread::sleep(std::time::Duration::from_millis(2));
+    }
+    fs::write(&path, &state).unwrap();
+    drop(guard);
+    let output = child.wait_with_output().unwrap();
+    assert_eq!(output.status.code(), Some(0), "{}", stdout(&output));
 }
 
 #[test]
@@ -616,10 +702,8 @@ fn the_recorded_result_follows_the_bytes_and_not_the_flag() {
     assert_eq!(record(&project, &[]), "no-update");
 }
 
-#[test]
-fn a_rendered_import_leaves_the_result_to_the_reviewer() {
-    let project = Project::seed();
-    project.baseline();
+/// Change an export, review its provider, and render the consumer.
+fn render_a_changed_export(project: &Project) {
     let provider = "src/execution/README.md";
     let consumer = "README.md";
     let text = project.read_string(provider);
@@ -638,21 +722,85 @@ fn a_rendered_import_leaves_the_result_to_the_reviewer() {
             project.ack_ok(&pending);
         }
     }
-    let token = printed_token(&project, consumer);
-    let (code, value) = project.json(&[
+}
+
+fn recorded_result(project: &Project, document: &str, stated: Option<&str>) -> String {
+    let token = printed_token(project, document);
+    let mut args = vec![
         "ack",
-        consumer,
+        document,
         "--token",
         &token,
         "--reviewer",
         "fixture",
-        "--result",
-        "no-update",
         "--note",
         "The new summary fits the text around it.",
-    ]);
-    assert_eq!(code, 0);
-    assert_eq!(get_str(&value, &["data", "result"]), "no-update");
+    ];
+    if let Some(stated) = stated {
+        args.extend(["--result", stated]);
+    }
+    let (code, value) = project.json(&args);
+    assert_eq!(code, 0, "{value:?}");
+    get_str(&value, &["data", "result"]).to_string()
+}
+
+/// A rendered import changes the document's hash, although nobody edited the
+/// text. The text around the imports answers, when Git has the reviewed one.
+#[test]
+fn a_rendered_import_is_not_an_edit_of_the_document() {
+    let project = Project::seed();
+    project.baseline();
+    project.commit_all("baseline");
+    render_a_changed_export(&project);
+    assert_eq!(
+        recorded_result(&project, "README.md", Some("updated")),
+        "no-update"
+    );
+
+    let project = Project::seed();
+    project.baseline();
+    project.commit_all("baseline");
+    render_a_changed_export(&project);
+    project.append("README.md", "\nA new paragraph of the author.\n");
+    assert_eq!(
+        recorded_result(&project, "README.md", Some("no-update")),
+        "updated"
+    );
+}
+
+/// Without the reviewed text in Git, only the reviewer can answer it.
+#[test]
+fn a_rendered_import_without_history_leaves_the_result_to_the_reviewer() {
+    let project = Project::seed();
+    project.baseline();
+    render_a_changed_export(&project);
+    assert_eq!(
+        recorded_result(&project, "README.md", Some("no-update")),
+        "no-update"
+    );
+}
+
+/// A new import block is an edit, with or without the reviewed text in Git.
+#[test]
+fn a_new_import_is_recorded_as_an_update() {
+    let project = Project::seed();
+    project.baseline();
+    let text = project.read_string("README.md");
+    let marker = text
+        .lines()
+        .find(|line| line.starts_with("<!-- memoria:import"))
+        .expect("the consumer has an import")
+        .to_string();
+    let start = text.find(&marker).unwrap();
+    let close = "<!-- /memoria:import -->\n";
+    let end = start + text[start..].find(close).unwrap() + close.len();
+    let mut without = text.clone();
+    without.replace_range(start..end, "");
+    project.write("README.md", without);
+    assert_eq!(
+        recorded_result(&project, "README.md", Some("no-update")),
+        "updated"
+    );
 }
 
 #[test]

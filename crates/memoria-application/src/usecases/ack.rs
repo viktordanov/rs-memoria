@@ -312,36 +312,186 @@ fn counts_mismatch(
 /// The review requirements of the current snapshot, when they carry `token`.
 ///
 /// The token binds the complete inputs, context, and prior review, so an equal
-/// token proves the snapshot is the reviewed one. The caller still revalidates
-/// it under the lock and again before the write.
+/// token proves the snapshot is the reviewed one. The caller holds the write
+/// lock, and it revalidates the token before the write.
+///
+/// A token names no input, so a refusal reports what the project can still
+/// tell, in this order: the token already recorded a review, a provider needs
+/// one first, or something changed. Each is a conflict, as for an artifact.
 fn current_artifact(
     services: &Services<'_>,
+    snapshot: &Snapshot,
     document: &memoria_domain::DocumentId,
     token: &str,
 ) -> Result<ReviewArtifact, AppError> {
-    let snapshot = snapshot::build(services)?;
-    snapshot.require_valid()?;
-    super::prepare_review::readiness_error(&snapshot, document)?;
-    let requirements = super::requirements::build(services, &snapshot, document)?;
-    if requirements.token != token {
+    let Some(status) = snapshot.status_of(document) else {
+        return Err(super::document_not_found(snapshot, document));
+    };
+    let requirements = super::requirements::build(services, snapshot, document)?;
+    if requirements.token == token {
+        return Ok(ReviewArtifact::Manifest(Box::new(requirements)));
+    }
+    let digest = validate_token_text(token).map_err(|m| AppError::usage("token_invalid", m))?;
+    if let Some(last) = snapshot
+        .state
+        .reviews
+        .get(document)
+        .filter(|last| last.token_digest == digest)
+    {
+        let next = if status.pending() {
+            format!(
+                "It needs another review now: run `{}`",
+                super::command("review", document)
+            )
+        } else {
+            "It is current and needs no other review".to_string()
+        };
         return Err(AppError::new(
             ExitClass::Conflict,
             Diagnostic::error(
-                "snapshot_changed",
+                "revision_conflict",
                 format!(
-                    "{document} or something its review covers changed after that token was printed; run `memoria review {document}` again, read what changed, and use the new token"
+                    "that token already recorded revision {} of {document}. {next}",
+                    last.revision
                 ),
             )
             .at_path(document.as_str())
             .with_details(
                 DetailMap::default()
-                    .text("reviewed_token", token)
-                    .text("current_token", requirements.token.clone())
+                    .number("current_revision", last.revision)
                     .build(),
             ),
         ));
     }
-    Ok(ReviewArtifact::Manifest(Box::new(requirements)))
+    if status.waiting() {
+        return Err(waits_for_provider(snapshot, document, status, ""));
+    }
+    let next = if !status.pending() {
+        "It is current now and needs no review".to_string()
+    } else if snapshot.outdated_imports_of(document).is_empty() {
+        format!(
+            "Run `{}` again, read what changed, and use the new token",
+            super::command("review", document)
+        )
+    } else {
+        format!(
+            "Run `{}`, then `{}`, read what changed, and use the new token",
+            super::command("render", document),
+            super::command("review", document)
+        )
+    };
+    Err(AppError::new(
+        ExitClass::Conflict,
+        Diagnostic::error(
+            "snapshot_changed",
+            format!(
+                "{document} or something its review covers changed after that token was printed. {next}"
+            ),
+        )
+        .at_path(document.as_str())
+        .with_details(
+            DetailMap::default()
+                .text("reviewed_token", token)
+                .text("current_token", requirements.token.clone())
+                .build(),
+        ),
+    ))
+}
+
+/// The conflict of an acknowledgement whose document waits for a provider.
+fn waits_for_provider(
+    snapshot: &Snapshot,
+    document: &memoria_domain::DocumentId,
+    status: &memoria_domain::DocumentStatus,
+    during: &str,
+) -> AppError {
+    let waiting: Vec<String> = status
+        .waiting_on
+        .iter()
+        .map(|d| d.as_str().to_string())
+        .collect();
+    AppError::new(
+        ExitClass::Conflict,
+        Diagnostic::error(
+            "dependencies_pending",
+            format!(
+                "{document} waits for: {}{during}. Next: `{}`",
+                waiting.join(", "),
+                super::wait_command(snapshot, document)
+            ),
+        )
+        .at_path(document.as_str())
+        .with_details(
+            DetailMap::default()
+                .with("waiting_on", Detail::texts(waiting))
+                .build(),
+        ),
+    )
+}
+
+/// A document's bytes without the import bodies that `render` writes.
+fn authored_text(
+    services: &Services<'_>,
+    document: &memoria_domain::DocumentId,
+    bytes: &[u8],
+) -> Vec<u8> {
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut from = 0;
+    for import in &services.markdown.parse(document, bytes).imports {
+        out.extend_from_slice(&bytes[from..import.body.start]);
+        from = import.body.end;
+    }
+    out.extend_from_slice(&bytes[from..]);
+    out
+}
+
+/// Whether the author changed the document since its last review.
+///
+/// The document's hash answers it, except when a rendered import changed: the
+/// hash covers the imported text too. Then the reviewed text from Git answers.
+/// `None` without it, and for a first review, so the reviewer's statement
+/// counts.
+fn derived_result(
+    services: &Services<'_>,
+    snapshot: &Snapshot,
+    document: &memoria_domain::DocumentId,
+    current: &memoria_domain::InputManifest,
+) -> Option<ReviewResult> {
+    let last = snapshot.state.reviews.get(document)?;
+    if last.manifest.document_hash == current.document_hash {
+        return Some(ReviewResult::NoUpdate);
+    }
+    let sources = |manifest: &memoria_domain::InputManifest| -> Vec<(String, String)> {
+        manifest
+            .imports()
+            .iter()
+            .map(|import| {
+                (
+                    import.document.as_str().to_string(),
+                    import.export_id.as_str().to_string(),
+                )
+            })
+            .collect()
+    };
+    if last.manifest.imports() == current.imports() || sources(&last.manifest) != sources(current) {
+        return Some(ReviewResult::Updated);
+    }
+    let reviewed = super::history::History::new(services)
+        .lookup(
+            last.git.base_commit.as_deref(),
+            document.as_str(),
+            None,
+            (last.manifest.document_bytes, last.manifest.document_hash),
+        )
+        .bytes?;
+    let now = snapshot.document_bytes(document);
+    Some(
+        if authored_text(services, document, &reviewed) == authored_text(services, document, now) {
+            ReviewResult::NoUpdate
+        } else {
+            ReviewResult::Updated
+        },
+    )
 }
 
 pub fn run(services: &Services<'_>, args: &AckArgs) -> Result<Outcome<AckReport>, AppError> {
@@ -367,25 +517,24 @@ pub fn run(services: &Services<'_>, args: &AckArgs) -> Result<Outcome<AckReport>
     let note = ReviewNote::parse(&args.note)
         .map_err(|err| AppError::usage("note_invalid", err.to_string()))?;
 
-    // 2. Packet transport, decoding, and integrity before any lock. Without
-    // a packet, the token selects the review: the current snapshot must
-    // produce it, so nothing the reviewer read can have changed.
-    let artifact = match (&args.packet, &args.token) {
+    // 2. Packet transport, decoding, and integrity before any lock.
+    let saved = match (&args.packet, &args.token) {
         (Some(packet), _) => {
             let bytes = services.packet_input.read(packet).map_err(packet_error)?;
-            services.packets.decode(&bytes).map_err(packet_error)?
+            Some(services.packets.decode(&bytes).map_err(packet_error)?)
         }
-        (None, Some(token)) => current_artifact(services, &document, token)?,
+        (None, Some(_)) => None,
         (None, None) => {
             return Err(AppError::usage(
                 "token_required",
                 format!(
-                    "give the token that `memoria review {document}` printed with --token, or a saved artifact with --packet"
+                    "give the token that `{}` printed with --token, or a saved artifact with --packet",
+                    super::command("review", &document)
                 ),
             ));
         }
     };
-    if let Some(packet) = artifact.full() {
+    if let Some(packet) = saved.as_ref().and_then(ReviewArtifact::full) {
         verify_packet(services, packet)?;
     }
     // Without `--token`, the token comes from the artifact, which the codec
@@ -393,7 +542,7 @@ pub fn run(services: &Services<'_>, args: &AckArgs) -> Result<Outcome<AckReport>
     // The complete token is still recomputed from the repository below.
     let token_source = match &args.token {
         Some(token) => {
-            if artifact.token() != token {
+            if saved.as_ref().is_some_and(|saved| saved.token() != token) {
                 return Err(AppError::usage(
                     "token_mismatch",
                     "--token does not equal the artifact token",
@@ -401,26 +550,37 @@ pub fn run(services: &Services<'_>, args: &AckArgs) -> Result<Outcome<AckReport>
             }
             "argument"
         }
-        None => {
-            validate_token_text(artifact.token())
-                .map_err(|message| AppError::usage("token_invalid", message))?;
-            "artifact"
-        }
+        None => "artifact",
     };
-    if artifact.document() != &document {
-        return Err(AppError::usage(
-            "packet_document_mismatch",
-            format!(
-                "the artifact describes {} but the command names {document}",
-                artifact.document()
-            ),
-        ));
+    if let Some(saved) = &saved {
+        validate_token_text(saved.token())
+            .map_err(|message| AppError::usage("token_invalid", message))?;
+        if saved.document() != &document {
+            return Err(AppError::usage(
+                "packet_document_mismatch",
+                format!(
+                    "the artifact describes {} but the command names {document}",
+                    saved.document()
+                ),
+            ));
+        }
     }
 
-    // 3. Lock, rebuild the snapshot, and compare.
+    // 3. Lock, rebuild the snapshot, and compare. Without a saved artifact the
+    // token selects the review: the current snapshot must produce it. The lock
+    // comes first, so another writer delays this scan and never breaks it.
     let _guard = acquire_lock(services)?;
     let snapshot = snapshot::build(services)?;
     snapshot.require_valid()?;
+    let artifact = match (saved, &args.token) {
+        (Some(saved), _) => saved,
+        (None, token) => current_artifact(
+            services,
+            &snapshot,
+            &document,
+            token.as_deref().unwrap_or_default(),
+        )?,
+    };
     // The artifact proved the document existed at capture; in an otherwise
     // valid project its disappearance is a snapshot conflict, reported with
     // the artifact baseline, never a request or project validation error.
@@ -466,28 +626,7 @@ pub fn run(services: &Services<'_>, args: &AckArgs) -> Result<Outcome<AckReport>
         artifact.requirements().guidance_digest,
     )?;
     if status.waiting() {
-        let waiting: Vec<String> = status
-            .waiting_on
-            .iter()
-            .map(|d| d.as_str().to_string())
-            .collect();
-        return Err(AppError::new(
-            ExitClass::Conflict,
-            Diagnostic::error(
-                "dependencies_pending",
-                format!(
-                    "{document} waits for: {}. Next: `{}`",
-                    waiting.join(", "),
-                    super::wait_command(&snapshot, &document)
-                ),
-            )
-            .at_path(document.as_str())
-            .with_details(
-                DetailMap::default()
-                    .with("waiting_on", Detail::texts(waiting))
-                    .build(),
-            ),
-        ));
+        return Err(waits_for_provider(&snapshot, &document, status, ""));
     }
 
     // The real gate for both representations: rebuild every bound component
@@ -524,19 +663,11 @@ pub fn run(services: &Services<'_>, args: &AckArgs) -> Result<Outcome<AckReport>
         .hash(&memoria_domain::canonical::encode_inputs(&current_manifest));
     let token_digest =
         validate_token_text(artifact.token()).map_err(|m| AppError::usage("token_invalid", m))?;
-    // The bytes answer whether the document changed since its last review, so
-    // the record never contradicts them. They cannot answer it for a first
-    // review, or when a rendered import changed: the hash covers its body too.
-    // There the reviewer's statement counts.
-    let result = match state.reviews.get(&document) {
-        Some(last) if last.manifest.document_hash == current_manifest.document_hash => {
-            ReviewResult::NoUpdate
-        }
-        Some(last) if last.manifest.imports() == current_manifest.imports() => {
-            ReviewResult::Updated
-        }
-        _ => stated.unwrap_or(ReviewResult::Updated),
-    };
+    // The record never contradicts the bytes. The reviewer's statement counts
+    // only where they do not answer.
+    let result = derived_result(services, &snapshot, &document, &current_manifest)
+        .or(stated)
+        .unwrap_or(ReviewResult::Updated);
     services.progress.note(&format!(
         "ack: {document} revision {} -> {} ({})",
         artifact.review_revision(),
@@ -574,7 +705,7 @@ pub fn run(services: &Services<'_>, args: &AckArgs) -> Result<Outcome<AckReport>
                 None => AppError::conflict(
                     "snapshot_changed",
                     format!(
-                        "the review inputs changed after the artifact was created; run `memoria review {document}` again and reconcile"
+                        "the review inputs changed after the artifact was created; run `{again}` again and reconcile", again = super::command("review", &document)
                     ),
                 ),
             },
@@ -637,27 +768,11 @@ pub fn run(services: &Services<'_>, args: &AckArgs) -> Result<Outcome<AckReport>
     if let Some(final_status) = recheck.status_of(&document)
         && final_status.waiting()
     {
-        let waiting: Vec<String> = final_status
-            .waiting_on
-            .iter()
-            .map(|d| d.as_str().to_string())
-            .collect();
-        return Err(AppError::new(
-            ExitClass::Conflict,
-            Diagnostic::error(
-                "dependencies_pending",
-                format!(
-                    "{document} waits for: {} (a dependency changed during acknowledgement). Next: `{}`",
-                    waiting.join(", "),
-                    super::wait_command(&recheck, &document)
-                ),
-            )
-            .at_path(document.as_str())
-            .with_details(
-                DetailMap::default()
-                    .with("waiting_on", Detail::texts(waiting))
-                    .build(),
-            ),
+        return Err(waits_for_provider(
+            &recheck,
+            &document,
+            final_status,
+            " (a dependency changed during acknowledgement)",
         ));
     }
     // The complete v3 token is recomputed once more immediately before the
@@ -775,7 +890,7 @@ pub fn cover(services: &Services<'_>, document: &str) -> Result<Outcome<CoverRep
         .ok_or_else(|| {
             AppError::conflict(
                 "coverage_incomplete",
-                format!("the repository has no commit yet; commit the reviewed bytes, then run `memoria ack {document} --cover`"),
+                format!("the repository has no commit yet; commit the reviewed bytes, then run `{cover} --cover`", cover = super::command("ack", &document)),
             )
         })?;
     let result = super::history::cover_at(services, &record.manifest, &head);
@@ -802,7 +917,7 @@ pub fn cover(services: &Services<'_>, document: &str) -> Result<Outcome<CoverRep
             Diagnostic::error(
                 "coverage_incomplete",
                 format!(
-                    "no base commit was recorded for {document}: {cause}. Commit the reviewed bytes, then run `memoria ack {document} --cover` again"
+                    "no base commit was recorded for {document}: {cause}. Commit the reviewed bytes, then run `{cover} --cover` again", cover = super::command("ack", &document)
                 ),
             )
             .at_path(document.as_str())
@@ -866,7 +981,7 @@ fn guidance_conflict(
         Diagnostic::error(
             "guidance_changed",
             format!(
-                "project documentation guidance changed after the review artifact was created; run `memoria review {document}` again and reconcile"
+                "project documentation guidance changed after the review artifact was created; run `{again}` again and reconcile", again = super::command("review", document)
             ),
         )
         .at_path(document.as_str())
@@ -908,7 +1023,7 @@ fn inputs_conflict(
         Diagnostic::error(
             "snapshot_changed",
             format!(
-                "the review inputs changed after the manifest was created; run `memoria review {document}` again and reconcile. `memoria explain {document}` shows the current differences"
+                "the review inputs changed after the manifest was created; run `{again}` again and reconcile. `{explain}` shows the current differences", explain = super::command("explain", document), again = super::command("review", document)
             ),
         )
         .at_path(document.as_str())
@@ -998,8 +1113,9 @@ fn revalidate_token(
         Diagnostic::error(
             "snapshot_changed",
             format!(
-                "the review snapshot changed after the artifact was created ({}); run `memoria review {document}` again and reconcile",
-                changed.join(", ")
+                "the review snapshot changed after the artifact was created ({changed}); run `{again}` again and reconcile",
+                changed = changed.join(", "),
+                again = super::command("review", document)
             ),
         )
         .at_path(document.as_str())

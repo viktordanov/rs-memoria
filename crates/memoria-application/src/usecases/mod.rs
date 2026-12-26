@@ -49,6 +49,15 @@ pub(crate) fn acquire_lock<'a>(
     })
 }
 
+/// A command that a message or a view prints for one document. The path is
+/// quoted for the shell, so the line works when it is pasted.
+pub fn command(verb: &str, document: impl std::fmt::Display) -> String {
+    format!(
+        "memoria {verb} {}",
+        save_artifact::shell_quote(&document.to_string())
+    )
+}
+
 /// The command that ends a document's wait: the first ready step among the
 /// providers it waits for, however long the chain is.
 ///
@@ -72,9 +81,9 @@ pub(crate) fn wait_command(snapshot: &Snapshot, document: &DocumentId) -> String
         .find(|status| status.ready() && chain.contains(&status.document));
     match ready {
         Some(status) if !snapshot.outdated_imports_of(&status.document).is_empty() => {
-            format!("memoria render {}", status.document)
+            command("render", &status.document)
         }
-        Some(status) => format!("memoria review {}", status.document),
+        Some(status) => command("review", &status.document),
         None => "memoria review".to_string(),
     }
 }
