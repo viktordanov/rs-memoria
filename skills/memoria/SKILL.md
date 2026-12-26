@@ -183,10 +183,10 @@ As an assigned reviewer:
 2. Do not run Select or Finish, and do not take other documents.
 3. If `review` reports `dependencies_pending`, return the document to the coordinator.
 
-In a separate Git worktree, run `git config merge.memoria.driver` first:
+In a separate Git worktree, first check that the merge driver is ready: `git check-attr merge memoria.lock` prints `merge: memoria`, and `git config merge.memoria.driver` prints a command.
 
-- If it prints a command, review and acknowledge on the branch. Commit `memoria.lock` with the change. After a merge or rebase, run `memoria review`. Only documents whose combined inputs are new are pending.
-- If it prints nothing, do not run `memoria ack` in the worktree, because the two `memoria.lock` files conflict. Capture the artifact after your last edit, with `--save` outside every worktree. After the merge, run `memoria ack` in the main checkout with that artifact. If it reports `snapshot_changed`, capture again there.
+- If both are true, review and acknowledge on the branch. Commit `memoria.lock` with the change. After a merge or rebase, run `memoria review`. Only documents whose combined inputs are new are pending.
+- If one is missing, do not run `memoria ack` in the worktree, because the two `memoria.lock` files conflict. Capture the artifact after your last edit, with `--save` outside every worktree. After the merge, run `memoria ack` in the main checkout with that artifact. If it reports `snapshot_changed`, capture again there.
 
 ## Output
 
