@@ -6,12 +6,12 @@
 //! explicit acknowledgement of the setup action. It is not a statement that
 //! Memoria understands the documentation strategy.
 
-use memoria_domain::ReviewState;
+use memoria_domain::{ReviewState, RuleScope};
 
-use crate::config::ROOT_CONFIG_TEMPLATE;
-use crate::error::{AppError, Detail, DetailMap, Diagnostic, ExitClass, Outcome};
+use crate::config::{ROOT_CONFIG_TEMPLATE, RootConfig};
+use crate::error::{AppError, Detail, DetailMap, Diagnostic, ExitClass, Outcome, Severity};
 use crate::ports::{FileKind, Services};
-use crate::snapshot::{ROOT_CONFIG_PATH, STATE_PATH, state_failure};
+use crate::snapshot::{self, ROOT_CONFIG_PATH, STATE_PATH, state_failure};
 
 use super::acquire_lock;
 
@@ -23,6 +23,18 @@ pub struct FileAction {
     pub action: &'static str,
 }
 
+/// One document that the setup would track.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TrackedDocument {
+    pub path: String,
+    /// How many files the document covers.
+    pub scope_files: u64,
+    /// The rules leave this path out, and it is tracked all the same: every
+    /// `README.md` is a document, wherever it is. Never set for the root
+    /// README, which a project needs under any rules.
+    pub outside_rules: bool,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct InitReport {
     /// Whether this run wrote files.
@@ -32,6 +44,9 @@ pub struct InitReport {
     pub files: Vec<FileAction>,
     pub created: Vec<String>,
     pub existing: Vec<String>,
+    /// The documents that this setup would track. Only the preview lists
+    /// them; `None` after `--apply`, or when Git could not list the files.
+    pub documents: Option<Vec<TrackedDocument>>,
     pub strategy: Vec<String>,
     pub examples: Vec<StrategyExample>,
     pub next_command: String,
@@ -59,6 +74,19 @@ impl InitReport {
             )
             .with("created", Detail::texts(self.created.clone()))
             .with("existing", Detail::texts(self.existing.clone()))
+            .with(
+                "documents",
+                match &self.documents {
+                    None => Detail::Null,
+                    Some(documents) => Detail::list(documents.iter().map(|document| {
+                        DetailMap::default()
+                            .text("path", document.path.clone())
+                            .number("scope_files", document.scope_files)
+                            .bool("outside_rules", document.outside_rules)
+                            .build()
+                    })),
+                },
+            )
             .with("strategy", Detail::texts(self.strategy.clone()))
             .with(
                 "examples",
@@ -104,6 +132,30 @@ fn io(err: crate::ports::AdapterError) -> AppError {
     AppError::io("io_error", err.to_string())
 }
 
+/// The documents that `config` would track, with the files each one covers.
+fn tracked_documents(
+    services: &Services<'_>,
+    config: RootConfig,
+) -> Result<Vec<TrackedDocument>, AppError> {
+    let snapshot = snapshot::preview(services, config)?;
+    let rules: Vec<RuleScope> = snapshot
+        .collected
+        .scopes
+        .iter()
+        .map(|scope| scope.rules.clone())
+        .collect();
+    Ok(snapshot
+        .scopes
+        .documents()
+        .map(|document| TrackedDocument {
+            path: document.as_str().to_string(),
+            scope_files: snapshot.scopes.scope_of(document).len() as u64,
+            outside_rules: !document.is_root()
+                && !memoria_domain::selection::decide(document.path(), None, &rules).selected(),
+        })
+        .collect())
+}
+
 pub fn run(services: &Services<'_>, apply: bool) -> Result<Outcome<InitReport>, AppError> {
     let mut report = InitReport {
         applied: apply,
@@ -111,6 +163,7 @@ pub fn run(services: &Services<'_>, apply: bool) -> Result<Outcome<InitReport>, 
         files: vec![],
         created: vec![],
         existing: vec![],
+        documents: None,
         strategy: STRATEGY.iter().map(|s| s.to_string()).collect(),
         examples: EXAMPLES.to_vec(),
         next_command: "memoria review".to_string(),
@@ -161,6 +214,7 @@ pub fn run(services: &Services<'_>, apply: bool) -> Result<Outcome<InitReport>, 
 
     // Validate existing configuration before any write.
     let config_kind = services.files.kind(ROOT_CONFIG_PATH).map_err(io)?;
+    let mut effective = RootConfig::default();
     match config_kind {
         FileKind::Missing => report.files.push(FileAction {
             path: ROOT_CONFIG_PATH.to_string(),
@@ -178,6 +232,7 @@ pub fn run(services: &Services<'_>, apply: bool) -> Result<Outcome<InitReport>, 
             if !problems.is_empty() {
                 return Err(AppError::many(ExitClass::Validation, problems));
             }
+            effective = config;
             report.existing.push(ROOT_CONFIG_PATH.to_string());
             report.files.push(FileAction {
                 path: ROOT_CONFIG_PATH.to_string(),
@@ -213,8 +268,19 @@ pub fn run(services: &Services<'_>, apply: bool) -> Result<Outcome<InitReport>, 
     };
 
     if !apply {
-        // The preview writes nothing, not even when the project is empty.
-        return Ok(Outcome::new(report, vec![]));
+        // The preview writes nothing, not even when the project is empty. A
+        // project it cannot list, such as a sparse checkout, is a warning.
+        let mut diagnostics = Vec::new();
+        match tracked_documents(services, effective) {
+            Ok(documents) => report.documents = Some(documents),
+            Err(error) => {
+                diagnostics.extend(error.diagnostics.into_iter().map(|mut diagnostic| {
+                    diagnostic.severity = Severity::Warning;
+                    diagnostic
+                }))
+            }
+        }
+        return Ok(Outcome::new(report, diagnostics));
     }
 
     if !report.root_readme_present {

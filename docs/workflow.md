@@ -346,7 +346,7 @@ Common strategies are architecture modules, business concepts, and operational w
 Memoria supports each strategy and selects none of them.
 
 1. Write the root `README.md` yourself.
-2. Run `memoria init` at the Git worktree root to preview the setup.
+2. Run `memoria init` at the Git worktree root to preview the setup and the documents it would track.
 3. Run `memoria init --apply` to create `memoria.toml` and `memoria.lock`.
 4. Examine the generated `memoria.toml` for source files that require exclusion.
 5. Run `memoria lint`, then continue at [review one document](#review-one-document).

@@ -230,7 +230,7 @@ In a Git project that already has a root `README.md`, preview the setup:
 memoria init
 ```
 
-The preview reads your project, explains the model, lists the two files it would create, and writes nothing. When you are ready, create them and look at the queue:
+The preview reads your project, explains the model, lists the documents it would track and the two files it would create, and writes nothing. When you are ready, create them and look at the queue:
 
 ```sh
 memoria init --apply

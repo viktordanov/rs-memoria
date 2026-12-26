@@ -152,6 +152,12 @@ pub fn build(services: &Services<'_>) -> Result<Snapshot, AppError> {
     Ok(analyze(services, stable))
 }
 
+/// The snapshot that `config` would give, for a project that may have no
+/// `memoria.toml` yet. One pass is enough: nothing is recorded from it.
+pub fn preview(services: &Services<'_>, config: RootConfig) -> Result<Snapshot, AppError> {
+    Ok(analyze(services, collect_with(services, config)?))
+}
+
 /// Directory name of every managed skill package.
 pub const MANAGED_PACKAGE_NAME: &str = "memoria";
 /// Installation record inside a managed skill package.
@@ -367,7 +373,10 @@ fn compile_globs(
 }
 
 fn collect(services: &Services<'_>) -> Result<Collected, AppError> {
-    let root_config = read_root_config(services)?;
+    collect_with(services, read_root_config(services)?)
+}
+
+fn collect_with(services: &Services<'_>, root_config: RootConfig) -> Result<Collected, AppError> {
     let mut diagnostics = Vec::new();
 
     if let Ok(true) = services.git.sparse_checkout_enabled() {

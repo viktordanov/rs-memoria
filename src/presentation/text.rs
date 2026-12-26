@@ -8,7 +8,7 @@ use memoria_application::usecases::ack::{AckReport, CoverReport};
 use memoria_application::usecases::agent::AgentReport;
 use memoria_application::usecases::check::CheckReport;
 use memoria_application::usecases::graph::GraphReport;
-use memoria_application::usecases::init::InitReport;
+use memoria_application::usecases::init::{InitReport, TrackedDocument};
 use memoria_application::usecases::invalidate::InvalidateReport;
 use memoria_application::usecases::lint::LintReport;
 use memoria_application::usecases::plan::ReviewPlan;
@@ -184,6 +184,41 @@ fn causes_of(detail: &Detail) -> String {
     }
 }
 
+/// The most document rows that the `init` preview prints.
+const INIT_DOCUMENT_ROWS: usize = 40;
+
+fn init_documents(out: &mut String, documents: &[TrackedDocument]) {
+    if documents.is_empty() {
+        return;
+    }
+    let _ = writeln!(
+        out,
+        "\nDocuments to track, with the number of files each one covers:"
+    );
+    for document in documents.iter().take(INIT_DOCUMENT_ROWS) {
+        let _ = writeln!(
+            out,
+            "  {:>5}  {}{}",
+            document.scope_files,
+            document.path,
+            if document.outside_rules { " *" } else { "" }
+        );
+    }
+    if documents.len() > INIT_DOCUMENT_ROWS {
+        let _ = writeln!(
+            out,
+            "  and {} more; `memoria init --format json` lists all of them",
+            documents.len() - INIT_DOCUMENT_ROWS
+        );
+    }
+    if documents.iter().any(|document| document.outside_rules) {
+        let _ = writeln!(
+            out,
+            "  * your rules leave this path out, but every README.md is tracked"
+        );
+    }
+}
+
 pub fn init(report: &InitReport) -> String {
     let mut out = String::new();
     if report.applied {
@@ -200,6 +235,9 @@ pub fn init(report: &InitReport) -> String {
     let _ = writeln!(out, "\nDocumentation strategies other projects use:");
     for example in &report.examples {
         let _ = writeln!(out, "  - {}: {}", example.name, example.summary);
+    }
+    if let Some(documents) = &report.documents {
+        init_documents(&mut out, documents);
     }
     let _ = writeln!(out, "\nCommitted files:");
     for file in &report.files {

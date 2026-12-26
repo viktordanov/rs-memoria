@@ -63,6 +63,89 @@ fn init_preview_teaches_strategy_and_writes_nothing() {
     assert_eq!(project.git(&["ls-files", "--stage"]).stdout, index_before);
 }
 
+/// The preview answers "what would this track?" before anything is written.
+/// With rules in place it also marks each README that they do not remove.
+#[test]
+fn init_preview_lists_each_document_with_the_files_it_covers() {
+    let project = Project::empty_repo();
+    project.write(
+        "README.md",
+        "# Shop\n\nSee the [API](api/README.md) and the [demo](exp/demo/README.md).\n",
+    );
+    project.write("api/README.md", "# API\n");
+    project.write("exp/demo/README.md", "# Demo\n");
+    project.write("notes.md", "# Notes\n");
+    for path in [
+        "main.rs",
+        "api/server.rs",
+        "api/routes.rs",
+        "exp/demo/run.rs",
+    ] {
+        project.write(path, "x\n");
+    }
+    let rows = |project: &Project| -> Vec<(String, u64, bool)> {
+        let (code, value) = project.json(&["init"]);
+        assert_eq!(code, 0, "{value:?}");
+        let Json::Array(items) = get(&value, &["data", "documents"]) else {
+            panic!("no documents: {value:?}")
+        };
+        items
+            .iter()
+            .map(|item| {
+                (
+                    get_str(item, &["path"]).to_string(),
+                    get_u64(item, &["scope_files"]),
+                    get_bool(item, &["outside_rules"]),
+                )
+            })
+            .collect()
+    };
+    let row = |path: &str, files: u64, outside: bool| (path.to_string(), files, outside);
+    assert_eq!(
+        rows(&project),
+        [
+            row("README.md", 2, false),
+            row("api/README.md", 2, false),
+            row("exp/demo/README.md", 1, false),
+        ]
+    );
+    let text = stdout(&project.run(&["init"]));
+    assert!(text.contains("      2  api/README.md\n"), "{text}");
+    assert!(!text.contains("your rules"), "{text}");
+    assert!(!project.exists("memoria.toml"), "the preview wrote nothing");
+
+    project.write(
+        "memoria.toml",
+        "version = 3\nignore = [\"**\"]\ninclude = [\"api/**\"]\n",
+    );
+    assert_eq!(
+        rows(&project),
+        [
+            row("README.md", 0, false),
+            row("api/README.md", 2, false),
+            row("exp/demo/README.md", 0, true),
+        ]
+    );
+    let text = stdout(&project.run(&["init"]));
+    assert!(text.contains("      0  exp/demo/README.md *\n"), "{text}");
+    assert!(
+        text.contains("  * your rules leave this path out, but every README.md is tracked\n"),
+        "{text}"
+    );
+}
+
+/// A project that Memoria cannot list still gets the rest of the preview.
+#[test]
+fn init_preview_warns_when_git_cannot_list_the_files() {
+    let project = Project::empty_repo();
+    project.write("README.md", "# Shop\n");
+    project.git(&["config", "core.sparseCheckout", "true"]);
+    let (code, value) = project.json(&["init"]);
+    assert_eq!(code, 0, "{value:?}");
+    assert_eq!(get(&value, &["data", "documents"]), &Json::Null);
+    assert_eq!(diagnostic_codes(&value), ["git_unsupported"]);
+}
+
 #[test]
 fn init_apply_requires_authored_root_and_preserves_existing_files() {
     let project = Project::empty_repo();

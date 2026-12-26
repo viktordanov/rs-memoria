@@ -1235,11 +1235,14 @@ A mutation changes stored files or saved review state.
 ### `memoria init [--apply]`
 
 Without `--apply`, the command is a read-only preview.
-It validates setup inputs, not the full project or the meaning of prose.
+It validates setup inputs, not the meaning of prose.
 The preview reads root README markers and import reference syntax, existing root configuration, referenced guidance, and existing state.
 It records no acknowledgement and does not certify nested documentation.
 Invoke `memoria status` and `memoria lint` for the broader project view.
 It explains the documentation model, gives three example strategies, and lists the two committed files.
+It also lists each document that the setup would track, with the number of files it covers, so you can see a vendored README or an oversized root scope before you write anything.
+With an existing `memoria.toml`, the list follows its rules, and `*` marks a README that they leave out: every `README.md` is tracked, even outside `include`.
+In JSON, `documents` holds `{path, scope_files, outside_rules}` for each one, and `null` after `--apply` or when Git cannot list the files.
 It reports a missing root README without failing.
 It writes nothing, not even in an empty project.
 
