@@ -247,7 +247,7 @@ fn onboard_names_the_ci_version_and_keeps_a_customized_workflow() {
 #[test]
 fn a_preview_states_that_publication_was_not_verified() {
     let project = Project::seed();
-    let (code, value) = project.verbose_json(&["integrations", "github", "install"]);
+    let (code, value) = project.json(&["integrations", "github", "install"]);
     assert_eq!(code, 0);
     assert!(
         diagnostic_codes(&value).contains(&"github_publication_unverified".to_string()),
@@ -814,7 +814,7 @@ fn unrelated_workflows_are_reported_and_never_touched() {
     );
     assert_eq!(project.read_string(other), before);
 
-    let (_, preview) = project.verbose_json(&["integrations", "github", "status"]);
+    let (_, preview) = project.json(&["integrations", "github", "status"]);
     assert!(
         diagnostic_codes(&preview).contains(&"github_sibling_workflows".to_string()),
         "{:?}",

@@ -156,7 +156,7 @@ fn new_guidance_invalidation_and_path_changes_require_full_review() {
                 "README.memoria.toml",
                 "[documentation]\nguidance = [\"Explain the request limit and all exceptions.\"]\n",
             ),
-            "policy" => p.write("memoria.toml", "version = 3\nignore = [\"limits.rs\"]\n"),
+            "policy" => p.write(".gitignore", "irrelevant-future-path\n"),
             "invalidation" => {
                 p.run(&[
                     "invalidate",
