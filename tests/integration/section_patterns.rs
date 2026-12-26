@@ -197,6 +197,14 @@ fn added_deleted_and_renamed_matches_keep_the_mapping_valid() {
     assert_eq!(fallback_codes(&project, "README.md"), ["path_set_changed"]);
     let value = review(&project, "README.md");
     assert_eq!(related_sections(&value, "src/auth/totp.rs"), ["auth"]);
+    let human = |project: &Project| stdout(&project.run(&["review", "README.md"]));
+    let text = human(&project);
+    assert!(
+        text.contains(
+            "    src/auth/totp.rs (changed_source)\n    README.md section \"auth\" (describes added src/auth/totp.rs)\n"
+        ),
+        "{text}"
+    );
     project.ack_ok("README.md");
     project.commit_all("totp");
     assert_eq!(
@@ -220,6 +228,11 @@ fn added_deleted_and_renamed_matches_keep_the_mapping_valid() {
     let value = review(&project, "README.md");
     assert_eq!(related_sections(&value, "src/auth/passkeys.rs"), ["auth"]);
     assert!(related_sections(&value, "src/auth/generated.rs").is_empty());
+    let text = human(&project);
+    assert!(
+        text.contains("README.md section \"auth\" (describes removed src/auth/passkeys.rs)\n"),
+        "{text}"
+    );
     project.ack_ok("README.md");
     project.commit_all("drop passkeys");
 

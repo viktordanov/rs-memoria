@@ -578,6 +578,7 @@ How to read:
   Read first:
     deploy/runbook.md (whole_document)
     deploy/release.sh (changed_source)
+    deploy/runbook.md section "release" (describes removed deploy/deploy.sh and added deploy/release.sh)
   Then read the rest of the scope: 1 unchanged source. List the sources: memoria status --explain deploy/runbook.md
   Whole document pass: required
   Guidance: memoria guidance deploy/runbook.md
@@ -625,6 +626,7 @@ How to read:
   Read first:
     deploy/runbook.md (whole_document)
     deploy/rollback.sh (changed_source)
+    deploy/runbook.md section "release" (describes added deploy/rollback.sh)
   Then read the rest of the scope: 2 unchanged sources. List the sources: memoria status --explain deploy/runbook.md
   Whole document pass: required
   Guidance: memoria guidance deploy/runbook.md
@@ -634,7 +636,7 @@ Next:
   3. Record the result: memoria ack deploy/runbook.md --token mrv3.<token> --reviewer <you> --note "<why>"
 ```
 
-The `release` pattern `*.sh` already matches the new script, so the change line says `section "release" describes it`.
+The `release` pattern `*.sh` already matches the new script, so the change line says `section "release" describes it`, and `Read first` names that section as the place where the new text belongs.
 The review is still a full baseline. An added file has no earlier review that a focused reading could build on, and the cause `path_set_changed` says so.
 
 3. Add a rollback step to the `release` section, then save and acknowledge the runbook. Add `rollback.sh` to the file list of `deploy/README.md`, then save and acknowledge it too.

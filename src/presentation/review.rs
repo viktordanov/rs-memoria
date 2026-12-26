@@ -172,6 +172,40 @@ fn relationship_phrase(change: &str, relationship: &Relationship, handoffs: &[St
     phrase
 }
 
+/// The sections that describe an added or a removed source, as reading rows.
+///
+/// A new or a missing file always needs a full baseline, so the review has
+/// no suggested section. These rows still say where the text about that file
+/// belongs, or where a sentence about it may now be false.
+fn sections_of_new_and_gone_files(m: &ReviewManifest) -> String {
+    let mut rows: Vec<(&str, Vec<String>)> = Vec::new();
+    for (change, relationship) in m.changes.iter().zip(&m.relationships) {
+        if change.change != "added" && change.change != "removed" {
+            continue;
+        }
+        for id in &relationship.sections {
+            let file = format!("{} {}", change.change, change.identity);
+            match rows.iter_mut().find(|(section, _)| section == id) {
+                Some((_, files)) => files.push(file),
+                None => rows.push((id, vec![file])),
+            }
+        }
+    }
+    rows.iter()
+        .map(|(id, files)| {
+            let mut shown: Vec<String> = files.iter().take(3).cloned().collect();
+            if files.len() > shown.len() {
+                shown.push(format!("{} more", files.len() - shown.len()));
+            }
+            format!(
+                "    {} section \"{id}\" (describes {})\n",
+                m.document,
+                join_phrases(&shown)
+            )
+        })
+        .collect()
+}
+
 /// The default human view: what changed, how it relates to the document,
 /// what to read, and the next three steps. It carries no file content.
 ///
@@ -409,6 +443,9 @@ pub fn manifest(m: &ReviewManifest, details: bool, evidence: &[Detail]) -> Strin
         } else {
             let _ = writeln!(out, "    {} ({})", identity, input.role.as_str());
         }
+    }
+    if full {
+        out.push_str(&sections_of_new_and_gone_files(m));
     }
     let listed = |kind: &str| m.inputs.iter().filter(|i| i.kind == kind).count() as u64;
     let unlisted_sources = m.scope_files.saturating_sub(listed("file"));
