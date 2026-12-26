@@ -1,0 +1,14 @@
+version = 3
+ignore = []
+include = []
+
+[documentation]
+guidance = [
+    "Give each fact one home. An area README states what its code promises. The model page explains why the promises fit together, and it repeats no limit in its own words.",
+]
+guidance_files = []
+section_guidance_files = []
+
+[lint]
+# The root README links its pages for navigation, not to import them.
+missing_import_hint = false

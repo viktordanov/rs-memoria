@@ -28,6 +28,7 @@ memoria review
    - [Upgrade to Memoria 0.7](#upgrade-a-project-to-memoria-07)
 4. Set up and automate
    - [Prepare a project](#prepare-a-project-for-its-first-review)
+   - [Start with one guide](#start-with-one-guide)
    - [Project guidance](#read-the-project-documentation-guidance)
    - [The check in CI](#use-the-final-check-in-ci)
    - [Agents and state recovery](#agent-guidance-and-state-recovery)
@@ -360,6 +361,8 @@ Add a `README.md` to each folder that requires a separate explanation, and link 
 To track a guide that is not a README, give it an export, an import, or a section marker.
 The first review plan includes each document without a saved review.
 
+To begin with a single explanation instead of the whole project, [start with one guide](#start-with-one-guide).
+
 Commit both generated files.
 `memoria.toml` is your configuration.
 `memoria.lock` is generated, machine-owned state.
@@ -389,6 +392,47 @@ Export bodies accept absolute web and email links.
 Relative links, raw HTML, and reference-style links are invalid inside exports.
 
 </details>
+
+### Start with one guide
+
+You can track one guide and its sources, and leave the rest of the project out.
+The guide must be in the folder of its sources or above it, because a document covers only its own folder and below.
+
+1. Write the guide beside its sources, for example `src/auth/README.md`.
+
+2. Link to it from the root `README.md`, so that a reader and `memoria lint` can reach it:
+
+<!-- cookbook-file: README.md -->
+```markdown
+# Shop
+
+Shop sells books. The [sign-in guide](src/auth/README.md) explains accounts.
+```
+
+3. Write `memoria.toml`. The first rule leaves every file out, and the second restores one folder:
+
+<!-- cookbook-file: memoria.toml -->
+```toml
+version = 3
+ignore = ["**"]
+include = ["src/auth/**"]
+```
+
+4. Run `memoria init --apply`. It keeps your `memoria.toml` and creates `memoria.lock`. Then review the two documents once.
+
+From then on, an edit in `src/web/` asks for nothing, and an edit to `src/auth/session.rs` makes the guide pending:
+
+<!-- cookbook-output: one-guide-plan -->
+```text
+Review plan: 1 pending document (dependency order)
+  2. src/auth/README.md  README · input changed: src/auth/session.rs · ready
+Next: memoria review src/auth/README.md
+```
+
+Two limits follow from the rules.
+Every `README.md` in the project is a document, also where your rules leave its folder out. It covers no file there, so it needs one first review and later only a review of its own edits.
+A guide can also name a file outside `src/auth/`, and a change to that file makes nothing pending. `memoria lint` reports such a name as `named_file_uncovered`.
+Add another folder to `include` when its guide is ready.
 
 ## Read the project documentation guidance
 

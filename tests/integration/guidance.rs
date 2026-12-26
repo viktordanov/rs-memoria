@@ -134,6 +134,56 @@ fn init_preview_lists_each_document_with_the_files_it_covers() {
     );
 }
 
+/// The workflow guide shows how to track one guide and nothing else. Its
+/// files and its output come from this run.
+#[test]
+fn the_one_guide_example_matches_a_real_run() {
+    let page = fs::read_to_string(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("docs/workflow.md"),
+    )
+    .unwrap();
+    let project = Project::empty_repo();
+    for path in ["README.md", "memoria.toml"] {
+        project.write(path, format!("{}\n", cookbook_block(&page, "file", path)));
+    }
+    project.write(
+        "src/auth/README.md",
+        "# Sign-in\n\nA session ends after 30 minutes. The [page](../web/page.rs) shows the time.\n",
+    );
+    project.write("src/auth/session.rs", "pub const MINUTES: u32 = 30;\n");
+    project.write("src/web/page.rs", "pub fn page() {}\n");
+    let config = project.read_string("memoria.toml");
+    let (code, init) = project.json(&["init", "--apply"]);
+    assert_eq!(code, 0, "{init:?}");
+    assert_eq!(project.read_string("memoria.toml"), config);
+    assert_eq!(project.pending(), vec!["README.md", "src/auth/README.md"]);
+    project.canonical_loop();
+    assert_eq!(project.json(&["check"]).0, 0);
+    project.commit_all("one guide");
+
+    project.append("src/web/page.rs", "pub fn other() {}\n");
+    assert_eq!(project.json(&["check"]).0, 0, "the rest is left out");
+    let (_, lint) = project.json(&["lint"]);
+    assert!(
+        diagnostic_codes(&lint).contains(&"named_file_uncovered".to_string()),
+        "{lint:?}"
+    );
+
+    project.write("src/auth/session.rs", "pub const MINUTES: u32 = 15;\n");
+    assert_eq!(
+        cookbook_block(&page, "output", "one-guide-plan"),
+        cookbook_run(&project, &["review"])
+    );
+
+    // Every README is a document, also outside the rules.
+    project.write("src/web/README.md", "# Web\n");
+    assert_eq!(
+        project.pending(),
+        vec!["src/auth/README.md", "src/web/README.md"]
+    );
+    assert_eq!(project.covered_by("src/web/page.rs"), "");
+}
+
 /// `init` proposes; the author decides. The patterns stay a comment in the
 /// generated file until somebody removes the `#`, and then they work.
 #[test]

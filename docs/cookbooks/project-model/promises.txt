@@ -1,0 +1,23 @@
+title: Only a changed promise reaches the model page
+desc: Two folders on the left, src/loans/ and src/holds/, each with one source file and a README. Any edit to loan.rs or hold.rs makes the README in the same folder pending. Each README exports a promise. One arrow from each export crosses to docs/model.md on the right, which covers 0 source files and imports both promises. Between the two imports, the page explains why the promises fit together, and that text belongs to the page alone. The page becomes pending only when a promise changes or its own text changes.
+---
+«░▒▓█» ONLY A CHANGED PROMISE REACHES THE MODEL PAGE «█▓▒░»
+
+┌─ src/loans/ ─────────────────────┐              ┌─ docs/model.md ────────────────────────┐
+│  loan.rs                         │              │ ‹covers 0 source files›                │
+│     │ any edit                   │              │                                        │
+│     ▼ makes it «pending»         │              │                                        │
+│  README.md                       │              │                                        │
+│     └─ «export» promise ─────────┼──────────────┼─▶ «import» the loan promise            │
+└──────────────────────────────────┘              │        │                               │
+                                                  │  why the promises fit together         │
+┌─ src/holds/ ─────────────────────┐              │ ‹the reasons belong to this page alone›│
+│  hold.rs                         │              │        │                               │
+│     │ any edit                   │              │        │                               │
+│     ▼ makes it «pending»         │              │        │                               │
+│  README.md                       │              │        │                               │
+│     └─ «export» promise ─────────┼──────────────┼─▶ «import» the hold promise            │
+└──────────────────────────────────┘              └────────────────────────────────────────┘
+
+                                                   «pending» when a promise changes,
+                                                   ‹not when the code around it changes›
