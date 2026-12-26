@@ -69,6 +69,99 @@ fn a_preview_writes_nothing_and_names_its_apply_command() {
     assert!(!project.root.join(".git/memoria/github").exists());
 }
 
+/// The shell block of the summary step, as the runner would execute it.
+fn summary_script(workflow: &str) -> String {
+    let (_, step) = workflow
+        .split_once("      - name: Show what needs a review\n")
+        .expect("the workflow has a summary step");
+    let (_, block) = step.split_once("        run: |\n").expect("a run block");
+    block
+        .lines()
+        .map(|line| format!("{}\n", line.strip_prefix("          ").unwrap_or(line)))
+        .collect()
+}
+
+/// A failed check leaves the documents and the next command on the summary
+/// page of the job. The step also reports a structural error, and it never
+/// fails on its own.
+#[test]
+fn a_failed_check_writes_the_review_queue_to_the_job_summary() {
+    let project = initialized();
+    install(&project);
+    let workflow = project.read_string(WORKFLOW);
+    assert!(
+        workflow.contains(
+            "      - run: memoria check\n        id: check\n      - name: Show what needs a review\n        if: failure() && steps.check.outcome == 'failure'\n"
+        ),
+        "{workflow}"
+    );
+    let summary = project.root.join(".git/summary.md");
+    let run_step = |project: &Project| {
+        let _ = fs::remove_file(&summary);
+        let binaries = std::path::Path::new(common::memoria_bin())
+            .parent()
+            .unwrap();
+        let path = format!(
+            "{}:{}",
+            binaries.display(),
+            std::env::var("PATH").unwrap_or_default()
+        );
+        let output = project
+            .isolated_command("bash")
+            .args(["-e", "-c", &summary_script(&workflow)])
+            .current_dir(&project.root)
+            .env("PATH", path)
+            .env("GITHUB_STEP_SUMMARY", &summary)
+            .output()
+            .unwrap();
+        assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+        fs::read_to_string(&summary).unwrap()
+    };
+
+    let text = run_step(&project);
+    assert!(text.starts_with("### `memoria check` failed\n"), "{text}");
+    assert!(text.contains("README.md"), "{text}");
+    assert!(text.contains("memoria review "), "the next command: {text}");
+    assert_eq!(text.matches("```").count(), 2, "{text}");
+
+    // A broken marker stops the review too. The summary names it.
+    project.append("README.md", "\n<!-- memoria:export id=\"open\" -->\n");
+    let text = run_step(&project);
+    assert!(text.contains("marker_unclosed"), "{text}");
+}
+
+/// A workflow from an older release has template 1. It stays managed, and
+/// `upgrade` adds the summary step.
+#[test]
+fn a_template_1_workflow_is_outdated_and_upgrades() {
+    let project = initialized();
+    install(&project);
+    let current = project.read_string(WORKFLOW);
+    let (before, _) = current.split_once("        id: check\n").unwrap();
+    project.write(WORKFLOW, before);
+    let mut record = common::parse_json(&project.read(RECORD));
+    common::set_path(&mut record, &["template_version"], Json::Number(1));
+    common::set_path(
+        &mut record,
+        &["expected_workflow"],
+        Json::String(before.to_string()),
+    );
+    project.write(RECORD, memoria_infrastructure::json::to_pretty(&record));
+
+    let (code, value) = project.json(&["integrations", "github", "status"]);
+    assert_eq!(code, 0, "{value:?}");
+    assert_eq!(plan_str(&value, "state"), "outdated");
+    let text = stdout(&project.run(&["integrations", "github", "status"]));
+    assert!(
+        text.contains("  template   installed 1 / desired 2\n"),
+        "{text}"
+    );
+
+    let (code, value) = project.json(&["integrations", "github", "upgrade", "--apply"]);
+    assert_eq!(code, 0, "{value:?}");
+    assert_eq!(project.read_string(WORKFLOW), current);
+}
+
 /// The hub tells an edited workflow from a broken one, and names the version
 /// that CI installs when it is not this executable's own.
 #[test]

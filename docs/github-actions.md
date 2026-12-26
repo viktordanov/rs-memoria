@@ -74,9 +74,24 @@ jobs:
           version: '0.9.2'
       - run: memoria --version
       - run: memoria check
+        id: check
+      - name: Show what needs a review
+        if: failure() && steps.check.outcome == 'failure'
+        run: |
+          {
+            echo '### `memoria check` failed'
+            echo
+            echo 'Run `memoria review` locally, follow it, and commit `memoria.lock` with your change. CI never records a review.'
+            echo
+            echo '```text'
+            memoria review 2>&1 || true
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
 ```
 
 The job asks for read permission only. It does not use `pull_request_target`, it needs no secret, and it never acknowledges a review. A pending `memoria check` means that a person must review the documentation locally.
+
+When the check fails, the last step writes the output of `memoria review` to the summary page of the job. A contributor then sees which documents are pending and which command comes next, without the log. A structural error, such as an unclosed marker, appears there too.
 
 The preview lists the other workflow files that already exist beside the destination. Memoria reads none of them. A new Memoria job can therefore duplicate a documentation check that one of those workflows already runs.
 
@@ -89,6 +104,8 @@ Memoria records what it wrote in `.github/memoria-workflows/<filename>.json`. Bo
 - The installer version and the binary version.
 - The Action reference and the runner label.
 - The expected workflow bytes.
+
+The template version is 2 since the job summary was added. A workflow with template 1 keeps working and its state is `outdated`, so `memoria integrations github upgrade --apply` adds the summary. After that, use the same or a later Memoria for this command: an older one cannot rebuild template 2, so it reports `conflict` and changes nothing.
 
 Memoria owns a workflow only when a valid record names it. Memoria never adopts a file without that record, even when the bytes match the current template exactly.
 

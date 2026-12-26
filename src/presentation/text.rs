@@ -1418,6 +1418,13 @@ pub fn github_workflow(
         plan.installed_runner.as_deref().unwrap_or("none"),
         plan.desired_runner
     );
+    let _ = writeln!(
+        out,
+        "  template   installed {} / desired {}",
+        plan.installed_template
+            .map_or("none".to_string(), |template| template.to_string()),
+        plan.desired_template
+    );
     for path in &plan.writes {
         let _ = writeln!(out, "  write      {path}");
     }

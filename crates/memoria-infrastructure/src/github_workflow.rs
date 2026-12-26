@@ -45,8 +45,11 @@ pub const RECORD_DIR: &str = ".github/memoria-workflows";
 /// The ownership record schema this release writes and accepts.
 pub const SCHEMA_VERSION: u64 = 1;
 
-/// The workflow template this release renders.
-pub const TEMPLATE_VERSION: u64 = 1;
+/// The workflow template this release writes.
+///
+/// Version 2 adds the job summary for a failed check. Version 1 stays
+/// readable, so an installed workflow is `outdated` and can be upgraded.
+pub const TEMPLATE_VERSION: u64 = 2;
 
 /// Bound on the recorded expected workflow bytes.
 pub const MAX_EXPECTED_BYTES: u64 = 64 * 1024;
@@ -98,13 +101,36 @@ fn version_input(version: &str) -> String {
     format!("version: '{version}'")
 }
 
+/// What template 2 adds after the check step.
+///
+/// A person who opens a red job sees the documents and the next command
+/// without the log. `memoria review` also prints a structural error, so
+/// its own failure must not hide the text.
+const CHECK_SUMMARY: &str = r#"        id: check
+      - name: Show what needs a review
+        if: failure() && steps.check.outcome == 'failure'
+        run: |
+          {
+            echo '### `memoria check` failed'
+            echo
+            echo 'Run `memoria review` locally, follow it, and commit `memoria.lock` with your change. CI never records a review.'
+            echo
+            echo '```text'
+            memoria review 2>&1 || true
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+"#;
+
 /// Render the consumer workflow for one set of recorded parameters.
 ///
-/// The result is deterministic UTF-8 with line feeds only.
+/// The result is deterministic UTF-8 with line feeds only. `None` for a
+/// template version that this release does not know.
 pub fn render(template: u64, runner: &str, action_ref: &str, version: &str) -> Option<String> {
-    if template != TEMPLATE_VERSION {
-        return None;
-    }
+    let after_check = match template {
+        1 => "",
+        2 => CHECK_SUMMARY,
+        _ => return None,
+    };
     let version = version_input(version);
     Some(format!(
         "# This workflow is managed by Memoria.\n\
@@ -128,7 +154,8 @@ pub fn render(template: u64, runner: &str, action_ref: &str, version: &str) -> O
          \x20       with:\n\
          \x20         {version}\n\
          \x20     - run: memoria --version\n\
-         \x20     - run: memoria check\n"
+         \x20     - run: memoria check\n\
+         {after_check}"
     ))
 }
 
@@ -608,7 +635,9 @@ impl<'a> FsWorkflowStore<'a> {
             render(TEMPLATE_VERSION, &runner, &action_ref, &version).ok_or_else(|| {
                 WorkflowFailure::Usage {
                     code: "github_template_unsupported",
-                    message: "this release renders only template version 1".to_string(),
+                    message: format!(
+                        "this release does not render template version {TEMPLATE_VERSION}"
+                    ),
                 }
             })?;
 
@@ -1168,6 +1197,7 @@ impl WorkflowStore for FsWorkflowStore<'_> {
         plan.installed_action_ref = after.record.as_ref().map(|r| r.action_ref.clone());
         plan.installed_runner = after.record.as_ref().map(|r| r.runner.clone());
         plan.installed_template = after.record.as_ref().map(|r| r.template_version);
+        plan.ci_version = after.ci_version();
         plan.retained_artifacts = retained;
         plan.recovery_needed = false;
         Ok(plan)
@@ -1205,6 +1235,22 @@ mod tests {
         assert!(first.contains("runs-on: ubuntu-24.04"));
         assert!(first.contains("- run: memoria check"));
         assert!(!first.contains("pull_request_target"));
+    }
+
+    /// A record that an older release wrote must still prove ownership.
+    #[test]
+    fn a_template_1_record_stays_valid() {
+        let old = render(1, DEFAULT_RUNNER, "v0.9.2", "0.9.2").unwrap();
+        assert!(old.ends_with("      - run: memoria check\n"), "{old}");
+        let record = Record {
+            template_version: 1,
+            expected_workflow: old,
+            binary_version: "0.9.2".to_string(),
+            action_ref: "v0.9.2".to_string(),
+            ..sample()
+        };
+        let decoded = Record::decode(record.encode().as_bytes(), DEFAULT_PATH).unwrap();
+        assert_eq!(decoded, record);
     }
 
     #[test]
@@ -1248,9 +1294,9 @@ mod tests {
 
         let encoded = sample()
             .encode()
-            .replace("\"template_version\": 1", "\"template_version\": 2");
+            .replace("\"template_version\": 2", "\"template_version\": 3");
         let problem = Record::decode(encoded.as_bytes(), DEFAULT_PATH).unwrap_err();
-        assert!(problem.contains("template version 2"), "{problem}");
+        assert!(problem.contains("template version 3"), "{problem}");
     }
 
     #[test]

@@ -253,6 +253,8 @@ Source evidence: [skill.rs](src/skill.rs#L618), [hooks.rs](src/hooks.rs#L1), and
 ## The workflow adapter owns one template
 
 `FsWorkflowStore` renders one deterministic workflow template and records what it wrote.
+It can still render every earlier template version, because a record proves ownership only when its parameters reproduce its bytes.
+A workflow from an earlier template is therefore outdated, not foreign.
 The record holds the template version, the exact workflow path, the versions, the Action reference, the runner label, and the expected bytes.
 The adapter reads no YAML: it rebuilds the expected bytes from the recorded parameters and compares them exactly.
 A file without a valid record is unmanaged, even when its bytes match the current template.
