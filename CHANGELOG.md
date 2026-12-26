@@ -55,6 +55,21 @@ Update the executable in CI before you use this version locally. It calls a docu
 - `check`, `ack`, and the human review warn about review inputs that Git does not track, and name the ways out. A clean checkout does not have those files, so CI could fail on a review that is current locally.
 - `memoria review --save` creates a missing folder, with mode 0700.
 - A refused note or reason names its length and the limit. A document that waits for another names the command that ends the wait.
+- A project without `memoria.toml` gets "This project does not use Memoria" instead of an instruction to run `init`. The error code and exit 1 stay.
+- `memoria lint` names files that a document explains but no document covers, because a pattern such as `ignore = ["**"]` leaves them out. A change to such a file asks for no review.
+- The review names the section of a deleted file, and `Read first` says where the text about an added or removed file belongs.
+
+### Setup and CI
+
+- `memoria init` lists the documents that a setup would track, with the number of files each one covers. It proposes exclusions for changelogs and rendered images as a comment, and prints two lines for `AGENTS.md`.
+- `memoria onboard` shows which Memoria version CI installs when it differs from yours, and calls an edited workflow `customized, kept` instead of `modified`.
+- When the GitHub check fails, the workflow writes the open reviews to the job summary. Run `memoria integrations github upgrade --apply` to add this step to an installed workflow. The old workflow keeps working.
+- The install output and the [GitHub guide](docs/github-actions.md) say that the check blocks no merge until the repository requires it.
+
+### Guides
+
+- [A project model page](docs/cookbooks/project-model/README.md) is a new cookbook: areas export what they promise, and one page explains why the promises fit together.
+- [Workflow](docs/workflow.md) shows how to start with a single guide.
 
 ### Development
 
