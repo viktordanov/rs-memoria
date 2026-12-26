@@ -495,8 +495,11 @@ fn lint_names_a_document_that_explains_a_file_an_allow_list_leaves_out() {
     assert_eq!(code, 0, "{value:?}");
     assert!(!diagnostic_codes(&value).contains(&"named_file_uncovered".to_string()));
 
-    // Including the files, or excluding them by name, settles the hint.
+    // Including the files, or excluding them by name, settles the hint. The
+    // order of the patterns does not matter.
     for rules in [
+        "ignore = [\"web/**\", \"jobs/**\", \"**\"]\ninclude = [\"api/**\"]\n",
+        "ignore = [\"**\", \"web/**\", \"jobs/**\"]\ninclude = [\"api/**\"]\n",
         "ignore = [\"**\"]\ninclude = [\"api/**\", \"web/**\", \"jobs/**\"]\n",
         "ignore = [\"web/**\", \"jobs/run.go\"]\n",
     ] {
@@ -506,4 +509,31 @@ fn lint_names_a_document_that_explains_a_file_an_allow_list_leaves_out() {
             "{rules}"
         );
     }
+}
+
+/// The author of the exporting document can act on the hint. The author of a
+/// document that imports the same text cannot.
+#[test]
+fn lint_does_not_repeat_an_uncovered_name_for_imported_text() {
+    let project = Project::empty_repo();
+    project.write(
+        "memoria.toml",
+        "version = 3\nignore = [\"**\"]\ninclude = [\"api/**\"]\n",
+    );
+    project.write(
+        "README.md",
+        "# Shop\n\n<!-- memoria:import src=\"api/README.md#summary\" -->\n<!-- /memoria:import -->\n",
+    );
+    project.write(
+        "api/README.md",
+        "# API\n\n<!-- memoria:export id=\"summary\" -->\nThe route comes from `web/routes.ts`, the job from `jobs/run.go`.\n<!-- /memoria:export -->\n",
+    );
+    for path in ["api/server.go", "web/routes.ts", "jobs/run.go"] {
+        project.write(path, "x\n");
+    }
+    project.canonical_loop();
+    assert!(project.read_string("README.md").contains("`web/routes.ts`"));
+    let hints = project.lint_diagnostics("named_file_uncovered");
+    let paths: Vec<&str> = hints.iter().map(|h| get_str(h, &["path"])).collect();
+    assert_eq!(paths, ["api/README.md"], "{hints:?}");
 }

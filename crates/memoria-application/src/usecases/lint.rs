@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 
-use memoria_domain::{DirPath, DocumentId, Exclusion, ProjectPath};
+use memoria_domain::{DirPath, DocumentId, Exclusion, ProjectPath, RuleKind};
 
 use crate::error::{AppError, Detail, DetailMap, Diagnostic, ExitClass, Outcome, Severity};
 use crate::ports::Services;
@@ -70,7 +70,8 @@ fn unmatched_section_hints(snapshot: &snapshot::Snapshot) -> Vec<Diagnostic> {
 ///
 /// Such a pattern is the default of an allow list, not a decision about one
 /// file. A pattern that names a folder or a file, such as `gen/**`, is a
-/// decision that the author made, so lint does not question it.
+/// decision that the author made, so lint does not question it, wherever it
+/// stands in the list.
 fn is_catch_all(pattern: &str) -> bool {
     pattern
         .split('/')
@@ -94,14 +95,20 @@ fn named_files(
             .and_modify(|first| *first = (*first).min(line))
             .or_insert(line);
     };
-    let spans = snapshot
-        .collected
-        .document_bytes
-        .get(document)
-        .map(|bytes| services.markdown.code_spans(bytes))
-        .unwrap_or_default();
-    for (text, line) in spans {
-        if !text.contains('/') {
+    let bytes = snapshot.document_bytes(document);
+    let line_at = |offset: usize| 1 + bytes[..offset].iter().filter(|b| **b == b'\n').count();
+    // The body of an import belongs to its provider, which gets the hint. A
+    // link there is never a project path, so only code spans need the check.
+    let imported: Vec<std::ops::Range<usize>> = services
+        .markdown
+        .parse(document, bytes)
+        .imports
+        .iter()
+        .map(|import| line_at(import.body.start)..line_at(import.body.end))
+        .collect();
+    let own = |line: usize| !imported.iter().any(|body| body.contains(&line));
+    for (text, line) in services.markdown.code_spans(bytes) {
+        if !own(line) || !text.contains('/') {
             continue;
         }
         let path = [document.directory(), DirPath::root()]
@@ -130,10 +137,15 @@ fn uncovered_name_hints(services: &Services<'_>, snapshot: &snapshot::Snapshot) 
         let uncovered: Vec<(ProjectPath, usize)> = named_files(services, snapshot, document)
             .into_iter()
             .filter(|(path, _)| {
-                matches!(
-                    &snapshot.collected.decisions[path].exclusion,
-                    Some(Exclusion::Rule { pattern, .. }) if is_catch_all(pattern)
-                )
+                let decision = &snapshot.collected.decisions[path];
+                // Every pattern that leaves the file out counts, in any order:
+                // one that names it is the author's decision.
+                matches!(decision.exclusion, Some(Exclusion::Rule { .. }))
+                    && decision
+                        .steps
+                        .iter()
+                        .filter(|step| step.kind == RuleKind::Ignore)
+                        .all(|step| is_catch_all(&step.pattern))
             })
             .collect();
         let Some(line) = uncovered.iter().map(|(_, line)| *line).min() else {
