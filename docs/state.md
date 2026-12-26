@@ -194,17 +194,38 @@ These are the resource limits:
 
 With the [merge driver](#7-git-settings), Git merges two versions of `memoria.lock` by document. Without the driver, Git reports a conflict if both branches changed the file, because the magic bytes contain NUL and Git does not merge binary files. If the driver cannot merge safely, it leaves the same conflict.
 
-To resolve the conflict, use one intact version as the baseline:
+To resolve the conflict by hand, keep the version from one branch and add what it lacks:
 
-1. Copy both conflicting versions to a directory outside the worktree.
-2. Inspect both versions with `memoria state inspect --file`.
-3. Select one intact version as the baseline, and put it at `memoria.lock`.
-4. Reissue the missing semantic invalidations with `memoria invalidate`.
-5. Review each lost or changed document through a fresh review.
+1. Resolve and stage the conflicts in all other files. Memoria refuses to read a project while Git lists an unmerged path (`git_unsupported`, exit 4).
+2. Save the three versions outside the worktree:
 
-At the end of the recovery, invoke `memoria lint`. Then invoke `memoria check`.
+   ```sh
+   dir="$(mktemp -d)"
+   git show :1:memoria.lock > "$dir/base.lock"
+   git show :2:memoria.lock > "$dir/ours.lock"
+   git show :3:memoria.lock > "$dir/theirs.lock"
+   ```
 
-A lost review is visible again through changed input bytes. A lost semantic reason cannot be reconstructed from source bytes, which is why step 4 exists.
+   `:1:` is the common ancestor, `:2:` is the branch that you are on, and `:3:` is the branch that you merge. During a rebase, `:2:` is the branch that you rebase onto, and `:3:` is your commit.
+3. Show what each branch changed since the common ancestor:
+
+   ```sh
+   memoria state diff "$dir/base.lock" "$dir/ours.lock"
+   memoria state diff "$dir/base.lock" "$dir/theirs.lock"
+   ```
+
+   If both branches created the file, `:1:` does not exist. In that case, read both versions with `memoria state inspect --file`.
+4. Put one version in place and stage it. Select the branch with more reviews, because you review again what only the other branch reviewed.
+
+   ```sh
+   cp "$dir/ours.lock" memoria.lock
+   git add memoria.lock
+   ```
+5. Create each new review request from the other branch again with `memoria invalidate <scope> --reason <text>`. In step 3, a new request is an `invalidations` entry with `before (present: false)`, and it shows the scope and the reason.
+6. Run `memoria review`, and review each pending document.
+7. Run `memoria lint` and `memoria check`. Then stage `memoria.lock` again, because steps 5 and 6 changed it.
+
+A lost review is visible again through changed input bytes. A lost semantic reason cannot be reconstructed from source bytes, which is why step 5 exists.
 
 CAUTION: Do not merge conflicting identifier ranges by hand. If two branches created invalidations, reissue them through the CLI.
 

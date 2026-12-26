@@ -725,3 +725,80 @@ fn the_merge_driver_keeps_git_output_clean() {
         "{text}"
     );
 }
+
+#[test]
+fn a_lock_conflict_without_the_driver_is_recovered_by_hand() {
+    let (project, _) = disjoint(2);
+    let request = |cwd: &Path, scope: &str, reason: &str| {
+        let output = project.run_in(cwd, &["invalidate", scope, "--reason", reason]);
+        assert_eq!(output.status.code(), Some(0), "{output:?}");
+        project.git_in(cwd, &["commit", "-qam", reason]);
+    };
+    let (_keep, one) = worktree(&project, "one");
+    review_on_branch(&project, &one, "d01/new.rs", &["d01/README.md"]);
+    request(&one, "doc:d02/README.md", "The retry policy changed");
+    review_on_branch(&project, &project.root, "d02/new.rs", &["d02/README.md"]);
+    request(&project.root, "doc:README.md", "The product name changed");
+    let stopped = try_git(&project, &project.root, &["merge", "--no-edit", "one"]);
+    assert_eq!(stopped.status.code(), Some(1), "{stopped:?}");
+    assert_eq!(unmerged(&project), "memoria.lock\n");
+
+    // Save the three versions outside the worktree, then compare each branch
+    // with the common ancestor.
+    let saved = tempfile::tempdir().unwrap();
+    let version = |stage: u8| {
+        let blob = project.git(&["show", &format!(":{stage}:memoria.lock")]);
+        assert_eq!(blob.status.code(), Some(0), "{blob:?}");
+        let path = saved.path().join(format!("{stage}.lock"));
+        std::fs::write(&path, &blob.stdout).unwrap();
+        path.to_str().unwrap().to_string()
+    };
+    let (base, ours, theirs) = (version(1), version(2), version(3));
+    let changes = |side: &str| stdout(&project.run(&["state", "diff", &base, side]));
+    assert!(changes(&ours).contains("reason: The product name changed"));
+    let other = changes(&theirs);
+    assert!(other.contains("scope: doc:d02/README.md"), "{other}");
+    assert!(
+        other.contains("reason: The retry policy changed"),
+        "{other}"
+    );
+
+    // Memoria reads no project with an unmerged path, so the baseline is
+    // staged before the missing request is created again.
+    std::fs::copy(&ours, project.root.join("memoria.lock")).unwrap();
+    let retry = [
+        "invalidate",
+        "doc:d02/README.md",
+        "--reason",
+        "The retry policy changed",
+    ];
+    let (code, refused) = project.json(&retry);
+    assert_eq!(code, 4, "{refused:?}");
+    assert_eq!(diagnostic_codes(&refused), vec!["git_unsupported"]);
+    project.git(&["add", "memoria.lock"]);
+    assert_eq!(project.json(&retry).0, 0);
+
+    // Requests from both branches and the review that the baseline lacks are
+    // all pending. After the reviews, the merge is complete.
+    let mut pending = project.pending();
+    pending.sort();
+    assert_eq!(pending, ["README.md", "d01/README.md", "d02/README.md"]);
+    for document in ["d01/README.md", "d02/README.md", "README.md"] {
+        project.ack_ok(document);
+    }
+    assert_eq!(project.json(&["check"]).0, 0);
+    project.git(&["add", "memoria.lock"]);
+    project.git(&["commit", "-qm", "merge"]);
+    assert_eq!(unmerged(&project), "");
+}
+
+#[test]
+fn state_help_links_the_conflict_recovery() {
+    let project = Project::empty_repo();
+    let help = stdout(&project.run(&["state", "--help"]));
+    let link = format!(
+        "blob/v{}/docs/state.md#recover-from-a-merge-conflict",
+        env!("CARGO_PKG_VERSION")
+    );
+    assert!(help.contains(&link), "{help}");
+}

@@ -95,6 +95,10 @@ pub enum Command {
         changed: bool,
     },
     /// Inspect, compare, or merge committed state.
+    #[command(after_help = format!(
+        "Resolve a conflict in memoria.lock: {}",
+        super::onboard::docs("state.md#recover-from-a-merge-conflict")
+    ))]
     State {
         #[command(subcommand)]
         command: StateCommand,

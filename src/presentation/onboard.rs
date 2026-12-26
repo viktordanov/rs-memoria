@@ -9,7 +9,8 @@ use super::cli::OnboardTopic;
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 
-fn docs(page: &str) -> String {
+/// The address of one page in `docs/`, at this executable's own release.
+pub fn docs(page: &str) -> String {
     format!("https://github.com/viktordanov/rs-memoria/blob/v{VERSION}/docs/{page}")
 }
 
